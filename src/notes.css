@@ -1,0 +1,45 @@
+/* Notes tab: perfumes ranked by note prominence. Tokens only: no colours of its own. */
+
+.notes { min-width: 0; }
+.notes-search { display: grid; gap: 6px; max-width: 560px; }
+.notes-kind { font-weight: 400; color: var(--muted); }
+
+.notes-members { display: grid; gap: 8px; }
+.notes-members legend { margin-bottom: 8px; }
+.notes-members .btn-link { min-height: 32px; }
+
+.notes-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.notes-filters .field { gap: 4px; }
+
+.notes-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.notes-row {
+  display: grid;
+  grid-template-columns: 2.2ch minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.notes-rank { font-family: var(--font-display); font-size: 1.15rem; line-height: 1.3; color: var(--muted); text-align: right; }
+.notes-main { display: grid; gap: 4px; min-width: 0; }
+.notes-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.notes-title > * { overflow-wrap: anywhere; min-width: 0; }
+
+.notes-weight { display: flex; align-items: center; gap: 8px; }
+.notes-bar { flex: 1; max-width: 320px; height: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
+.notes-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.notes-weight .num { min-width: 3ch; text-align: right; }
+
+.notes-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+.notes-meta.muted { color: var(--muted); }
+.notes-matched { font-weight: 600; color: var(--ink); }
+.notes-link { color: var(--accent); text-underline-offset: 3px; margin-left: auto; }
+
+.notes-credit { border-top: 1px solid var(--line); padding-top: 12px; line-height: 1.5; }
+.notes-credit a { text-underline-offset: 2px; }
+
+@media (min-width: 640px) {
+  .notes-filters { grid-template-columns: repeat(5, minmax(0, 140px)); }
+  .notes-row { padding: 12px 16px; gap: 14px; }
+}

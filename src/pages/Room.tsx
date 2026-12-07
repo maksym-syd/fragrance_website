@@ -4,6 +4,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from '
 import AddFragrance from '../components/AddFragrance';
 import MembersPanel from '../components/MembersPanel';
 import MyTiers from '../components/MyTiers';
+import NotesSearch from '../components/NotesSearch';
 import Overlap from '../components/Overlap';
 import TierSheet from '../components/TierSheet';
 import { CopyButton, useDocumentTitle } from '../components/ui';
@@ -37,7 +38,7 @@ export default function RoomPage({ user }: { user: User }) {
   return <RoomView api={api} />;
 }
 
-const SECTION_TITLE: Record<string, string> = { overlap: 'Overlap', add: 'Add', members: 'Members' };
+const SECTION_TITLE: Record<string, string> = { overlap: 'Overlap', notes: 'Notes', add: 'Add', members: 'Members' };
 
 function roomTitle(api: RoomApi, pathname: string) {
   if (api.status === 'loading') return undefined;
@@ -92,6 +93,7 @@ function RoomView({ api }: { api: RoomApi }) {
         <nav className="tabs" aria-label="Room sections">
           <NavLink end to={base} className="tab">My tiers</NavLink>
           <NavLink to={`${base}/overlap`} className="tab">Overlap</NavLink>
+          <NavLink to={`${base}/notes`} className="tab">Notes</NavLink>
           <NavLink to={`${base}/add`} className="tab">Add</NavLink>
           <NavLink to={`${base}/members`} className="tab">Members</NavLink>
         </nav>
@@ -102,6 +104,7 @@ function RoomView({ api }: { api: RoomApi }) {
       <Routes>
         <Route index element={<MyTiers api={api} onOpen={setOpenId} />} />
         <Route path="overlap" element={<Overlap api={api} onOpen={setOpenId} />} />
+        <Route path="notes" element={<NotesSearch />} />
         <Route path="add" element={<AddFragrance api={api} onOpen={setOpenId} />} />
         <Route path="members" element={<MembersPanel api={api} />} />
         <Route path="*" element={<Navigate to={base} replace />} />

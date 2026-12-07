@@ -1,0 +1,116 @@
+{
+ "version": 1,
+ "generated": "2026-09-20",
+ "source": {
+  "name": "Fragrantica Perfumes",
+  "url": "https://www.kaggle.com/datasets/ledecanteur/fragrantica-perfumes",
+  "license": "CC BY-NC-SA 4.0"
+ },
+ "minVotes": 20,
+ "notes": [
+  {
+   "name": "Vanilla",
+   "file": "n/vanilla-fixture.json",
+   "count": 14,
+   "families": []
+  },
+  {
+   "name": "Turkish Rose",
+   "file": "n/turkish-rose-fixture.json",
+   "count": 13,
+   "families": [
+    "rose"
+   ]
+  },
+  {
+   "name": "Bulgarian Rose",
+   "file": "n/bulgarian-rose-fixture.json",
+   "count": 13,
+   "families": [
+    "rose"
+   ]
+  },
+  {
+   "name": "Cambodian Oud",
+   "file": "n/cambodian-oud-fixture.json",
+   "count": 12,
+   "families": [
+    "oud"
+   ]
+  },
+  {
+   "name": "Bergamot",
+   "file": "n/bergamot-fixture.json",
+   "count": 12,
+   "families": []
+  },
+  {
+   "name": "Agarwood (Oud)",
+   "file": "n/agarwood-oud-fixture.json",
+   "count": 11,
+   "families": [
+    "oud"
+   ]
+  },
+  {
+   "name": "Indian Oud",
+   "file": "n/indian-oud-fixture.json",
+   "count": 11,
+   "families": [
+    "oud"
+   ]
+  },
+  {
+   "name": "Rose",
+   "file": "n/rose-fixture.json",
+   "count": 10,
+   "families": [
+    "rose"
+   ]
+  },
+  {
+   "name": "Damask Rose",
+   "file": "n/damask-rose-fixture.json",
+   "count": 10,
+   "families": [
+    "rose"
+   ]
+  },
+  {
+   "name": "Oud",
+   "file": "n/oud-fixture.json",
+   "count": 7,
+   "families": [
+    "oud"
+   ]
+  }
+ ],
+ "families": [
+  {
+   "id": "oud",
+   "label": "Oud",
+   "members": [
+    "Oud",
+    "Agarwood (Oud)",
+    "Cambodian Oud",
+    "Indian Oud"
+   ],
+   "accord": "oud",
+   "file": "f/oud-fixture.json",
+   "count": 27
+  },
+  {
+   "id": "rose",
+   "label": "Rose",
+   "members": [
+    "Rose",
+    "Damask Rose",
+    "Turkish Rose",
+    "Bulgarian Rose"
+   ],
+   "accord": "rose",
+   "file": "f/rose-fixture.json",
+   "count": 29
+  }
+ ]
+}
