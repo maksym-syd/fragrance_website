@@ -222,8 +222,9 @@ describe('tables: divide, sorting, insights', () => {
 
   it('reads the table relative to each person, strongest first', () => {
     const lines = tagInsights(rows, (id) => names[id]);
-    expect(lines[0]).toBe('oud divides you: Ana ▲ · Ken ▼');
-    expect(lines).toContain('Everyone ranks vanilla above their usual');
+    expect(lines[0]).toEqual({ tag: 'oud', up: ['Ana'], down: ['Ken'] });
+    expect(lines).toContainEqual({ tag: 'vanilla', up: ['Ana', 'Ken'], down: [] });
+    expect(lines.find((l) => l.tag === 'solo')).toBeUndefined();
   });
 
   it("a generous ranker doesn't 'like' everything", () => {

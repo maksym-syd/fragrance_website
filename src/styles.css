@@ -3,7 +3,8 @@
    ========================================================================== */
 
 :root {
-  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  /* Headings, tier letters and big numbers only. Never sentences or lists. No italic exists. */
+  --font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-body: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   /* Small labels, pills, captions: same as body, semibold. */
   --font-label: var(--font-body);
@@ -116,13 +117,13 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 
 .display {
   font-family: var(--font-display);
-  font-weight: 500;
-  font-size: clamp(1.9rem, 7vw, 3.2rem);
-  line-height: 1.05;
-  letter-spacing: -0.015em;
+  font-weight: 600;
+  font-size: clamp(1.75rem, 6.5vw, 2.125rem);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
-.hero { font-size: clamp(3rem, 15vw, 5.5rem); }
-.h2 { font-family: var(--font-display); font-weight: 500; font-size: 1.6rem; line-height: 1.1; }
+.hero { font-size: clamp(2.6rem, 12vw, 4.25rem); letter-spacing: -0.02em; }
+.h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.01em; }
 .eyebrow, .label {
   font-family: var(--font-label);
   font-size: 13px;
@@ -164,16 +165,17 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 }
 .wordmark {
   font-family: var(--font-display);
-  font-size: 1.6rem;
+  font-weight: 600;
+  font-size: 1.3rem;
   text-decoration: none;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.01em;
   white-space: nowrap;
 }
 .topbar-user { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; }
 .topbar-email { display: none; }
 
 .splash { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; }
-.splash .wordmark { font-size: 2.4rem; opacity: 0.6; }
+.splash .wordmark { font-size: 2rem; opacity: 0.6; }
 
 .card {
   background: var(--surface);
@@ -296,7 +298,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   justify-items: center;
 }
 .empty-mark { font-size: 22px; color: var(--accent); }
-.empty-title { font-family: var(--font-display); font-size: 1.8rem; line-height: 1.1; }
+.empty-title { font-family: var(--font-display); font-weight: 600; font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.01em; }
 .empty .muted { max-width: 34em; display: grid; gap: 16px; justify-items: center; }
 
 /* Placeholder blocks: same boxes as the real content, so nothing jumps when it arrives. */
@@ -327,8 +329,9 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .tier-spectrum { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .tier-spectrum li { position: relative; display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 66px; padding: 8px 2px; border-radius: 8px; background: var(--tier); color: var(--on-tier); }
 .tier-spectrum li::after { content: ''; position: absolute; inset: 3px; border: 1px solid color-mix(in oklab, var(--on-tier) 26%, transparent); border-radius: 5px; pointer-events: none; }
-.tier-spectrum b { font-family: var(--font-display); font-weight: 500; font-size: 1.6rem; line-height: 1; }
-.tier-spectrum span { font-family: var(--font-display); font-style: italic; font-size: 12.5px; line-height: 1.1; text-align: center; max-width: min-content; }
+/* Captions sit on the tier colour, so they keep --on-tier (muted grey would fail contrast there). */
+.tier-spectrum b { font-family: var(--font-display); font-weight: 600; font-size: 1.5rem; line-height: 1; }
+.tier-spectrum span { font-family: var(--font-body); font-weight: 500; font-size: 11.5px; line-height: 1.15; text-align: center; max-width: min-content; }
 .divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 
@@ -520,7 +523,7 @@ kbd {
   font-size: 13px;
   cursor: pointer;
 }
-.tier-filter b { font-family: var(--font-display); font-weight: 500; font-size: 1.15rem; line-height: 1; }
+.tier-filter b { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; line-height: 1; }
 .tier-filter .tier-filter-plain {
   padding-inline: 9px;
   background: var(--surface);
@@ -570,8 +573,8 @@ kbd {
   pointer-events: none;
 }
 .tier-label.skeleton::after { display: none; }
-.tier-label-letter { font-family: var(--font-display); font-weight: 500; font-size: 1.5rem; line-height: 1.1; }
-.tier-label-caption { font-family: var(--font-display); font-style: italic; font-size: 15px; line-height: 1.15; }
+.tier-label-letter { font-family: var(--font-display); font-weight: 600; font-size: 1.375rem; line-height: 1.1; }
+.tier-label-caption { font-family: var(--font-body); font-weight: 500; font-size: 13px; line-height: 1.2; }
 .tier-items { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 8px; min-width: 0; }
 
 .tier-s { --tier: var(--tier-s); }
@@ -655,7 +658,7 @@ kbd {
 .sheet:focus { outline: none; }
 .sheet-grip { width: 40px; height: 4px; border-radius: 4px; background: var(--line); margin: 0 auto; }
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.sheet-title { font-family: var(--font-display); font-weight: 500; font-size: 2rem; line-height: 1.05; }
+.sheet-title { font-family: var(--font-display); font-weight: 600; font-size: 1.625rem; line-height: 1.12; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .tier-buttons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .tier-button {
   display: grid;
@@ -669,8 +672,8 @@ kbd {
   cursor: pointer;
   min-height: 64px;
 }
-.tier-button-letter { font-family: var(--font-display); font-weight: 500; font-size: 1.8rem; line-height: 1; }
-.tier-button-caption { font-family: var(--font-display); font-style: italic; font-size: 13px; line-height: 1.1; text-align: center; }
+.tier-button-letter { font-family: var(--font-display); font-weight: 600; font-size: 1.5rem; line-height: 1; }
+.tier-button-caption { font-family: var(--font-body); font-weight: 500; font-size: 11.5px; line-height: 1.15; text-align: center; }
 .tier-button.is-current { border-color: var(--ink); box-shadow: 0 0 0 2px var(--surface) inset; }
 .is-current-plain { border-color: var(--ink); }
 .sheet-others { display: grid; gap: 6px; }
@@ -679,7 +682,7 @@ kbd {
 
 .qr { grid-template-rows: auto minmax(0, 1fr) auto; min-height: min(560px, 92dvh); }
 .qr-card { display: grid; gap: 8px; align-content: start; padding-block: 8px; animation: rise 0.18s ease-out; }
-.qr-card .sheet-title { font-size: 1.9rem; }
+.qr-card .sheet-title { font-size: 1.5rem; }
 /* Every card the same height, so the tier buttons below never move between bottles. Title up to
    2 lines, accords up to 2 rows of tags (26px each), notes on one line. */
 .qr-card:not(.qr-done) { min-height: 240px; }
@@ -727,10 +730,10 @@ kbd {
 .overlap-lead { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .verdict {
   font-family: var(--font-display);
-  font-weight: 500;
-  font-size: clamp(1.9rem, 6.4vw, 2.8rem);
-  line-height: 1.08;
-  letter-spacing: -0.015em;
+  font-weight: 600;
+  font-size: clamp(1.5rem, 5.5vw, 2rem);
+  line-height: 1.12;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 .more summary {
@@ -827,7 +830,20 @@ kbd {
 .frag-name { font-weight: 500; }
 .frag-row-tiers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; max-width: 50%; }
 
-.insights { display: flex; flex-wrap: wrap; gap: 8px; }
+.insights { display: grid; font-size: 15px; line-height: 1.4; }
+.insight {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.insight-tag { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.insight-who { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--ink-2); overflow-wrap: anywhere; min-width: 0; }
+.insight-side { min-width: 0; }
+.insight-arrow { font-size: 11px; margin-right: 5px; }
+.insight-up .insight-arrow { color: var(--success); }
+.insight-down .insight-arrow { color: var(--danger); }
 /* Two-way toggle (e.g. "What divides you" / "Most common"). 44px on touch, 36px with a mouse. */
 .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); width: fit-content; max-width: 100%; }
 .seg button {
@@ -879,7 +895,7 @@ kbd {
 .vs-foot { grid-template-columns: var(--vs-ylab) auto 1fr; }
 .vs-foot .vs-corner { text-align: right; }
 .vs-ytitle, .vs-xtitle { font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vs-corner { font-size: 12px; font-style: italic; color: var(--muted); }
+.vs-corner { font-size: 12px; color: var(--muted); }
 .vs-ylab, .vs-xlab { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vs-xlab { text-align: center; }
 .vs-cell {
@@ -911,14 +927,6 @@ kbd {
 .vs-key-dot { border-radius: 50%; background: color-mix(in oklab, var(--accent) 45%, var(--surface)); border: 1.5px solid var(--accent); }
 /* "S +2 · A +1 · B 0 · C −1 · D −2" under anything that shows an average. */
 .scale-legend { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.insights li {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  padding: 4px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
 
 .grid-table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .grid-table th, .grid-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
@@ -1035,7 +1043,8 @@ kbd {
   border-radius: 50%;
   display: grid; place-items: center;
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-weight: 600;
+  font-size: 1.05rem;
   background: var(--surface-2);
   color: var(--accent);
 }
@@ -1056,12 +1065,12 @@ kbd {
   font-family: var(--font-body);
 }
 .export-head { display: grid; gap: 4px; margin-bottom: 32px; }
-.export-brand { font-family: var(--font-display); font-size: 20px; color: var(--muted); }
-.export-title { font-family: var(--font-display); font-weight: 400; font-size: 64px; line-height: 1; }
+.export-brand { font-family: var(--font-display); font-weight: 600; font-size: 20px; color: var(--muted); }
+.export-title { font-family: var(--font-display); font-weight: 600; font-size: 56px; line-height: 1.05; letter-spacing: -0.015em; }
 .export-date { font-family: var(--font-label); font-size: 13px; color: var(--muted); }
 .export-grid { display: grid; gap: 24px; }
 .export-member { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
-.export-name { font-family: var(--font-display); font-weight: 400; font-size: 32px; margin-bottom: 12px; }
+.export-name { font-family: var(--font-display); font-weight: 600; font-size: 28px; letter-spacing: -0.01em; margin-bottom: 12px; }
 .export-row { display: flex; gap: 12px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line); }
 .export-tier {
   flex: none;
@@ -1071,7 +1080,8 @@ kbd {
   background: var(--tier);
   color: var(--on-tier);
   font-family: var(--font-display);
-  font-size: 20px;
+  font-weight: 600;
+  font-size: 18px;
 }
 .export-items { font-size: 15px; line-height: 1.45; padding-top: 5px; }
 .export-item { white-space: nowrap; } /* a name never breaks, and its dot stays at the line end */
@@ -1091,7 +1101,8 @@ kbd {
   .tier-row-pool { grid-template-columns: minmax(0, 1fr); }
   .tier-label { display: grid; place-content: center; justify-items: center; gap: 1px; padding: 8px 6px; }
   .tier-label::after { inset: 5px; }
-  .tier-label-letter { font-size: 2.4rem; line-height: 1; }
+  .tier-label-letter { font-size: 2rem; line-height: 1; }
+  .tier-label-caption { text-align: center; }
   .tier-filter { display: flex; }
   .tier-filter button { min-width: 56px; min-height: 40px; }
   .board-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; }

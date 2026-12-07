@@ -47,8 +47,28 @@ export default function TagTable({
       ) : (
         <>
           {insights.length > 0 && (
-            <ul className="insights">
-              {insights.map((t) => <li key={t}>{t}</li>)}
+            <ul className="insights" aria-label={`What stands out by ${noun.toLowerCase()}`}>
+              {insights.map((t) => (
+                <li key={t.tag} className="insight">
+                  <span className="insight-tag">{t.tag}<span className="sr-only">: </span></span>
+                  <span className="insight-who">
+                    {t.up.length > 0 && (
+                      <span className="insight-side insight-up">
+                        <span className="insight-arrow" aria-hidden>▲</span>
+                        <span className="sr-only">rated higher by </span>
+                        {t.up.join(', ')}
+                      </span>
+                    )}
+                    {t.down.length > 0 && (
+                      <span className="insight-side insight-down">
+                        <span className="insight-arrow" aria-hidden>▼</span>
+                        <span className="sr-only">{t.up.length > 0 ? '; lower by ' : 'rated lower by '}</span>
+                        {t.down.join(', ')}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
             </ul>
           )}
           <div className="seg" role="group" aria-label={`Order ${noun.toLowerCase()}s by`}>
