@@ -201,7 +201,7 @@ export function popularEntries(picks: NewFragrance[], query: string, catalog: Ca
       const { notes, accords } = splitNotes(p.notes);
       return {
         name: p.name, brand: p.house, year: null, concentration: p.concentration, pop: 0,
-        accords, top: [], heart: [], base: [], perfumers: [], flat: notes,
+        accords, top: [], heart: [], base: [], perfumers: [], flat: notes, fid: null, source: 'curated' as const,
       };
     });
 }

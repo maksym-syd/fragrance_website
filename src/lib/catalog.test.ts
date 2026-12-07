@@ -11,7 +11,7 @@ import {
 import { canonicalHouse, fold, looseKey } from './reference';
 
 const entry = (name: string, brand: string, pop = 0, extra: Partial<CatalogEntry> = {}): CatalogEntry => ({
-  name, brand, year: null, concentration: null, pop, accords: [], top: [], heart: [], base: [], perfumers: [], ...extra,
+  name, brand, year: null, concentration: null, pop, accords: [], top: [], heart: [], base: [], perfumers: [], fid: null, source: 'parfumo', ...extra,
 });
 const vocab = { brands: [], notes: [], accords: [], perfumers: [] };
 

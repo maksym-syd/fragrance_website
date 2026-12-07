@@ -6,9 +6,21 @@ import type { Concentration } from './types';
 
 export const CONCENTRATION_CODES: Concentration[] = ['EDT', 'EDP', 'Parfum', 'Extrait'];
 
-/** On-disk format. Parallel columns; note/accord/brand/perfumer values index the dictionaries. */
+/**
+ * Where an entry came from. 'curated' is a quick-add pick shaped like an entry (popularEntries in
+ * details.ts); it never appears in a catalog file.
+ */
+export type CatalogSource = 'parfumo' | 'fragrantica' | 'curated';
+/** Values of CatalogFile.src, by index. */
+export const SOURCE_CODES: CatalogSource[] = ['parfumo', 'fragrantica'];
+
+/**
+ * On-disk format. Parallel columns; note/accord/brand/perfumer values index the dictionaries.
+ * v2 adds the Fragrantica link (`fid`), the source of each entry (`src`) and unplaced notes
+ * (`flat`). A v1 file still decodes: every entry is then Parfumo, unlinked, with no flat notes.
+ */
 export interface CatalogFile {
-  version: 1;
+  version: 1 | 2;
   generated: string;
   brands: string[];
   notes: string[];
@@ -29,6 +41,12 @@ export interface CatalogFile {
    * ("24, Faubourg" was ", Faubourg"); bottles added under the old name must still find their entry.
    */
   alias?: Array<[number, string[]]>;
+  /** v2. Fragrantica id per entry, 0 = not linked. Several entries can share one id (EDT and EDP rows of one page). */
+  fid?: number[];
+  /** v2. Index into SOURCE_CODES per entry: 0 Parfumo, 1 Fragrantica only. Missing = all Parfumo. */
+  src?: number[];
+  /** v2. Notes with no known position, as [entry index, note ids]. Sparse: Fragrantica-only entries without a pyramid. */
+  flat?: Array<[number, number[]]>;
 }
 
 export interface CatalogEntry {
@@ -42,10 +60,13 @@ export interface CatalogEntry {
   heart: string[];
   base: string[];
   perfumers: string[];
-  /** Notes with no known position. Only curated quick-add picks have these. */
+  /** Notes with no known position. Curated quick-add picks and some Fragrantica-only entries have these. */
   flat?: string[];
   /** Earlier catalog names. Matched by exact lookups, never shown or searched. */
   aliases?: string[];
+  /** Fragrantica perfume id, or null when not linked. Key into the profiles file (profiles.ts). */
+  fid: number | null;
+  source: CatalogSource;
 }
 
 export interface Catalog {
@@ -63,6 +84,8 @@ export interface Catalog {
   accords: string[];
   perfumers: string[];
   byKey: Map<string, CatalogEntry[]>;
+  /** Entries per Fragrantica id, most popular first. Only linked entries are in it. */
+  byFid: Map<number, CatalogEntry[]>;
 }
 
 const squash = (s: string) => s.replace(/ /g, '');
@@ -88,6 +111,18 @@ export function indexByKey<T extends Pick<CatalogEntry, 'name' | 'brand' | 'alia
   return byKey;
 }
 
+/** Linked entries grouped by Fragrantica id, keeping the input order (most popular first after buildCatalog). */
+export function indexByFid<T extends Pick<CatalogEntry, 'fid'>>(entries: T[]): Map<number, T[]> {
+  const byFid = new Map<number, T[]>();
+  for (const e of entries) {
+    if (!e.fid) continue;
+    const list = byFid.get(e.fid);
+    if (list) list.push(e);
+    else byFid.set(e.fid, [e]);
+  }
+  return byFid;
+}
+
 export function buildCatalog(entries: CatalogEntry[], vocab: Pick<Catalog, 'brands' | 'notes' | 'accords' | 'perfumers'>): Catalog {
   const sorted = [...entries].sort((a, b) => b.pop - a.pop || a.name.localeCompare(b.name));
   const names = sorted.map((e) => fold(e.name));
@@ -99,13 +134,15 @@ export function buildCatalog(entries: CatalogEntry[], vocab: Pick<Catalog, 'bran
     squashed: hay.map(squash),
     ...vocab,
     byKey: indexByKey(sorted),
+    byFid: indexByFid(sorted),
   };
 }
 
 export function decodeCatalog(f: CatalogFile): Catalog {
-  if (f.version !== 1 || !Array.isArray(f.name)) throw new Error('Unknown catalog format');
+  if ((f.version !== 1 && f.version !== 2) || !Array.isArray(f.name)) throw new Error('Unknown catalog format');
   const pick = (ids: number[], dict: string[]) => ids.map((i) => dict[i]);
   const aliases = new Map(f.alias ?? []);
+  const flat = new Map(f.flat ?? []);
   const entries = f.name.map((name, i): CatalogEntry => ({
     name,
     brand: f.brands[f.brand[i]],
@@ -118,6 +155,9 @@ export function decodeCatalog(f: CatalogFile): Catalog {
     base: pick(f.base[i], f.notes),
     perfumers: pick(f.perf[i], f.perfumers),
     ...(aliases.has(i) ? { aliases: aliases.get(i) } : {}),
+    ...(flat.has(i) ? { flat: pick(flat.get(i)!, f.notes) } : {}),
+    fid: f.fid?.[i] || null,
+    source: SOURCE_CODES[f.src?.[i] ?? 0] ?? 'parfumo',
   }));
   return buildCatalog(entries, { brands: f.brands, notes: f.notes, accords: f.accords, perfumers: f.perfumers });
 }

@@ -8,7 +8,7 @@ import { splitNotes } from './reference';
 import type { Fragrance } from './types';
 
 const entry = (over: Partial<CatalogEntry>): CatalogEntry => ({
-  name: 'Aventus', brand: 'Creed', year: 2010, concentration: null, pop: 1, accords: ['fresh'], top: ['apple'], heart: ['jasmine'], base: ['musk'], perfumers: ['A Perfumer'], ...over,
+  name: 'Aventus', brand: 'Creed', year: 2010, concentration: null, pop: 1, accords: ['fresh'], top: ['apple'], heart: ['jasmine'], base: ['musk'], perfumers: ['A Perfumer'], fid: null, source: 'parfumo', ...over,
 });
 const frag = (over: Partial<Fragrance>): Fragrance => ({
   id: 'f', room_id: 'r', name: 'N', house: 'H', concentration: null, notes: [], perfumers: [], accords: [],
