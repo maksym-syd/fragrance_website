@@ -16,6 +16,10 @@ parentheses is tried first ("Agarwood (Oud)" → Oud), and words split on spaces
 Counts are perfumes with >= 20 votes where the note has weight > 0, before the
 per-file row cap. Members are listed most common first.
 
+**Files are not complete lists.** Each note file holds the top 150 perfumes and each family file
+the top 400, ranked by the note's weight, then by votes (then id). A family row uses its
+strongest member note. The "Perfumes" column below is the full count; the file has at most the cap.
+
 ## Families (117)
 
 | Family | Accord | Perfumes | Members |

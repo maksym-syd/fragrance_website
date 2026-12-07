@@ -363,10 +363,11 @@ export interface BuildOptions {
   minPerfumes: number;
 }
 
-// Caps keep public/notes/ under ~3 MB gzipped in total. Measured on the 2026-09-20 dataset
-// (note cap / family cap -> MB gzipped): 600/600 10.8, 200/200 5.7, 100/100 3.8, 60/60 2.8,
-// 50/100 2.8, 50/50 2.5. Each file is fetched on its own, so this is repo size, not page weight.
-export const DEFAULTS: Omit<BuildOptions, 'generated'> = { minVotes: 20, cap: 50, familyCap: 50, minPerfumes: 3 };
+// Row caps per file. The UI filters (gender, season, min votes, position) run on a file's rows,
+// so files need enough rows for filtered views; families get more because they are the main search.
+// Measured on the 2026-09-20 dataset (note cap / family cap -> MB gzipped, whole folder):
+// 600/600 10.8, 200/200 5.7, 100/100 3.8, 50/50 2.5. Each file is fetched on its own.
+export const DEFAULTS: Omit<BuildOptions, 'generated'> = { minVotes: 20, cap: 150, familyCap: 400, minPerfumes: 3 };
 
 const compareRows = (a: NoteRow, b: NoteRow) => b[7] - a[7] || b[6] - a[6] || a[0] - b[0];
 
@@ -488,6 +489,10 @@ export function familiesMarkdown(out: BuildResult): string {
     '',
     `Counts are perfumes with >= ${out.index.minVotes} votes where the note has weight > 0, before the`,
     'per-file row cap. Members are listed most common first.',
+    '',
+    `**Files are not complete lists.** Each note file holds the top ${DEFAULTS.cap} perfumes and each family file`,
+    `the top ${DEFAULTS.familyCap}, ranked by the note's weight, then by votes (then id). A family row uses its`,
+    'strongest member note. The "Perfumes" column below is the full count; the file has at most the cap.',
     '',
     `## Families (${out.index.families.length})`,
     '',
