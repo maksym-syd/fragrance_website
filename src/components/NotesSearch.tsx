@@ -326,50 +326,60 @@ function Filters({
 }: { filters: NoteFilters; setFilter: <K extends keyof NoteFilters>(k: K, v: NoteFilters[K]) => void; minFloor: number }) {
   const voteOptions = [...new Set([...MIN_VOTE_OPTIONS.filter((v) => v >= minFloor), filters.minVotes])].sort((a, b) => a - b);
   return (
-    <div className="notes-filters">
-      <label className="field">
-        <span className="label">Min votes</span>
-        <select value={filters.minVotes} onChange={(e) => setFilter('minVotes', Number(e.target.value))}>
-          {voteOptions.map((v) => (
-            <option key={v} value={v}>{v.toLocaleString()}+</option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span className="label">Gender</span>
-        <select value={filters.gender} onChange={(e) => setFilter('gender', e.target.value as NoteFilters['gender'])}>
-          <option value="any">Any</option>
-          <option value="m">Masculine</option>
-          <option value="f">Feminine</option>
-          <option value="u">Unisex</option>
-        </select>
-      </label>
-      <label className="field">
-        <span className="label">Season</span>
-        <select value={filters.season} onChange={(e) => setFilter('season', e.target.value as NoteFilters['season'])}>
-          <option value="any">Any</option>
-          {SEASONS.map((s) => (
-            <option key={s} value={s}>{cap(s)}</option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span className="label">Position</span>
-        <select value={filters.position} onChange={(e) => setFilter('position', e.target.value as NoteFilters['position'])}>
-          <option value="any">Any</option>
-          <option value="t">Top</option>
-          <option value="m">Heart</option>
-          <option value="b">Base</option>
-        </select>
-      </label>
-      <label className="field">
-        <span className="label">Sort</span>
-        <select value={filters.sort} onChange={(e) => setFilter('sort', e.target.value as NoteFilters['sort'])}>
-          <option value="weight">Prominence</option>
-          <option value="votes">Votes</option>
-          <option value="rating">Rating</option>
-        </select>
-      </label>
+    <div className="stack-sm">
+      <div className="notes-filters">
+        <label className="field">
+          <span className="label">Min votes</span>
+          <select value={filters.minVotes} onChange={(e) => setFilter('minVotes', Number(e.target.value))}>
+            {voteOptions.map((v) => (
+              <option key={v} value={v}>{v.toLocaleString()}+</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="label">Gender</span>
+          <select value={filters.gender} onChange={(e) => setFilter('gender', e.target.value as NoteFilters['gender'])}>
+            <option value="any">Any</option>
+            <option value="m">Masculine</option>
+            <option value="f">Feminine</option>
+            <option value="u">Unisex</option>
+          </select>
+        </label>
+        <label className="field">
+          <span className="label">Season</span>
+          <select value={filters.season} onChange={(e) => setFilter('season', e.target.value as NoteFilters['season'])}>
+            <option value="any">Any</option>
+            {SEASONS.map((s) => (
+              <option key={s} value={s}>{cap(s)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="label">Position</span>
+          <select value={filters.position} onChange={(e) => setFilter('position', e.target.value as NoteFilters['position'])}>
+            <option value="any">Any</option>
+            <option value="t">Top</option>
+            <option value="m">Heart</option>
+            <option value="b">Base</option>
+          </select>
+        </label>
+        <label className="field">
+          <span className="label">Sort</span>
+          <select
+            value={filters.sort}
+            aria-describedby="notes-sort-hint"
+            onChange={(e) => setFilter('sort', e.target.value as NoteFilters['sort'])}
+          >
+            <option value="weight">Prominence</option>
+            <option value="votes">Votes</option>
+            <option value="rating">Rating</option>
+          </select>
+        </label>
+      </div>
+      <p id="notes-sort-hint" className="fine muted">
+        Many perfumes tie at weight 100. Prominence orders those by accord strength; sort by Votes to see the
+        best-known ones first.
+      </p>
     </div>
   );
 }
@@ -387,8 +397,8 @@ function Results({ rows, pool, accord, showMatched }: { rows: NoteRow[]; pool: n
     <div className="stack-sm">
       <p className="small muted" role="status">
         {rows.length === pool
-          ? `Top ${pool.toLocaleString()} by prominence`
-          : `${rows.length.toLocaleString()} of the top ${pool.toLocaleString()} by prominence match your filters`}
+          ? `Top ${pool.toLocaleString()} by prominence, most-voted first among ties`
+          : `${rows.length.toLocaleString()} of the top ${pool.toLocaleString()} by prominence (most-voted first among ties) match your filters`}
         . Filters and sorting apply within these.
       </p>
       <ol className="notes-list">

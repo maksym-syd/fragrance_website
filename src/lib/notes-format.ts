@@ -43,8 +43,9 @@ export interface FamilyRef {
 }
 
 /**
- * A note file or family file. Rows sorted by weight desc, then accord strength desc (weight
- * saturates at 100, the accord separates those rows), then votes desc, then id asc.
+ * A note file or family file. Rows are CHOSEN (up to the cap) by weight desc, then votes desc,
+ * then id asc, so the most-voted perfumes survive the many ties at weight 100. They're WRITTEN in
+ * display order: weight desc, then accord strength desc, then votes desc, then id asc.
  */
 export interface NoteFile {
   /** Columns of each row, in this order. */

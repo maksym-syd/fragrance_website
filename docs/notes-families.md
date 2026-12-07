@@ -17,7 +17,7 @@ Counts are perfumes with >= 20 votes where the note has weight > 0, before the
 per-file row cap. Members are listed most common first.
 
 **Files are not complete lists.** Each note file holds the top 300 perfumes and each family file
-the top 1000, ranked by the note's weight, then the matching accord's strength, then votes (then id). A family row uses its
+the top 1000, chosen by the note's weight, then votes (then id), and shown by weight, then the matching accord's strength, then votes. A family row uses its
 strongest member note. The "Perfumes" column below is the full count; the file has at most the cap.
 
 ## Families (117)

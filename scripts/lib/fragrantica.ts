@@ -369,11 +369,20 @@ export interface BuildOptions {
 // 600/600 10.8, 200/200 5.7, 100/100 3.8, 50/50 2.5. Each file is fetched on its own.
 export const DEFAULTS: Omit<BuildOptions, 'generated'> = { minVotes: 20, cap: 300, familyCap: 1000, minPerfumes: 3 };
 
+// The dataset has no per-note vote counts, and weight is normalised so a perfume's strongest
+// note is 100: thousands of perfumes tie there (Rose 3020, Vanilla 3207 at minVotes 20). So which
+// rows go INTO a file and the order they're shown in are two different sorts.
+
 /**
- * "Prominence": weight desc, then the matching accord's strength desc, then votes desc, then id.
- * The dataset has no per-note vote counts, and weight is normalised so a perfume's strongest note
- * is 100 (hundreds of oud perfumes tie there). Accord strength is the separate, also community-
- * voted accord score, so it splits those ties. src/lib/notes.ts sorts the same way.
+ * Selection, up to the cap: weight desc, then votes desc, then id. Among ties this keeps the
+ * most-voted perfumes, so a famous rose with a mid-strength rose accord isn't dropped.
+ */
+export const selectRows = (a: NoteRow, b: NoteRow) => b[7] - a[7] || b[6] - a[6] || a[0] - b[0];
+
+/**
+ * Display order ("prominence"), how the chosen rows are written: weight desc, then the matching
+ * accord's strength desc (a separate community-voted score that splits the ties at 100), then
+ * votes desc, then id. src/lib/notes.ts sorts the same way.
  */
 export const compareRows = (a: NoteRow, b: NoteRow) => b[7] - a[7] || b[10] - a[10] || b[6] - a[6] || a[0] - b[0];
 
@@ -385,7 +394,7 @@ function makeRow(p: Perfume, matched: string, hit: NoteHit, accord: string | nul
 }
 
 const encodeFile = (rows: NoteRow[], cap: number): string => {
-  const file: NoteFile = { rows: rows.sort(compareRows).slice(0, cap) };
+  const file: NoteFile = { rows: [...rows].sort(selectRows).slice(0, cap).sort(compareRows) };
   // One row per line: still valid JSON, and diffs of rebuilds stay readable.
   return `{"rows":[\n${file.rows.map((r) => JSON.stringify(r)).join(',\n')}\n]}\n`;
 };
@@ -497,7 +506,7 @@ export function familiesMarkdown(out: BuildResult): string {
     'per-file row cap. Members are listed most common first.',
     '',
     `**Files are not complete lists.** Each note file holds the top ${DEFAULTS.cap} perfumes and each family file`,
-    `the top ${DEFAULTS.familyCap}, ranked by the note's weight, then the matching accord's strength, then votes (then id). A family row uses its`,
+    `the top ${DEFAULTS.familyCap}, chosen by the note's weight, then votes (then id), and shown by weight, then the matching accord's strength, then votes. A family row uses its`,
     'strongest member note. The "Perfumes" column below is the full count; the file has at most the cap.',
     '',
     `## Families (${out.index.families.length})`,

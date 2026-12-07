@@ -75,7 +75,9 @@ describe('NotesSearch', () => {
     const shown = count(html, 'class="notes-row"');
     expect(shown).toBeGreaterThan(0);
     expect(shown).toBeLessThanOrEqual(fam.count);
-    expect(html).toMatch(/Top \d+ by prominence|\d+ of the top \d+ by prominence match your filters/);
+    expect(html).toMatch(/Top \d+ by prominence, most-voted first among ties|\d+ of the top \d+ by prominence \(most-voted first among ties\) match your filters/);
+    expect(html).toContain('aria-describedby="notes-sort-hint"');
+    expect(html).toContain('Many perfumes tie at weight 100');
   });
 
   it('collapses a long variant list, keeping switched-on variants visible', async () => {

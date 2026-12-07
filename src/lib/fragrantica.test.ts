@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  buildFamilies, buildNotes, compareRows, familiesMarkdown, headBase, mergeNotes, parseWeighted, readPerfumes, seasonPercents, slugify,
+  buildFamilies, buildNotes, compareRows, familiesMarkdown, selectRows, type Perfume, headBase, mergeNotes, parseWeighted, readPerfumes, seasonPercents, slugify,
 } from '../../scripts/lib/fragrantica';
 import type { NoteFile, NoteRow } from './notes-format';
 
@@ -115,6 +115,36 @@ describe('buildNotes', () => {
       [id, 'x', 'y', 0, 'u', 4, votes, weight, 'Oud', 'b', accord, [0, 0, 0, 0], 'y/x'];
     const rows = [r(1, 100, 20, 9000), r(2, 100, 92, 50), r(3, 95, 100, 9999), r(4, 100, 92, 50), r(5, 100, 92, 60)];
     expect(rows.sort(compareRows).map((x) => x[0])).toEqual([5, 2, 4, 1, 3]);
+  });
+
+  it('chooses rows by weight then votes, but writes them by weight then accord', () => {
+    // Four roses tied at weight 100. The cap keeps the two most-voted, even though the other two
+    // have stronger rose accords; the kept rows are then shown strongest accord first.
+    const p = (id: number, votes: number, accord: number, notes: [string, number][]): Perfume => ({
+      id, slug: `T/P-${id}`, name: `P${id}`, brand: 'T', year: 2020, gender: 'u', rating: 4, votes,
+      seasons: [25, 25, 25, 25], accords: new Map([['rose', accord]]),
+      notes: new Map(notes.map(([n, w]) => [n, { weight: w, position: 'm' as const }])),
+    });
+    const tied = [
+      p(1, 5000, 30, [['Rose', 100]]),
+      p(2, 4000, 50, [['Rose', 100], ['Bulgarian Rose', 40]]),
+      p(3, 100, 100, [['Rose', 100]]),
+      p(4, 50, 99, [['Rose', 100], ['Bulgarian Rose', 90]]),
+      p(5, 9000, 100, [['Rose', 80]]),
+    ];
+    const built = buildNotes(tied, { ...opts, cap: 2, familyCap: 3, minPerfumes: 1 });
+    const ids = (path: string) => (JSON.parse(built.files.get(path)!) as NoteFile).rows.map((r) => r[0]);
+    expect(ids(built.index.notes.find((n) => n.name === 'Rose')!.file)).toEqual([2, 1]);
+    const rose = built.index.families.find((f) => f.id === 'rose')!;
+    expect(ids(rose.file)).toEqual([3, 2, 1]); // 4 (accord 99, 50 votes) is cut, 5 (weight 80) too
+  });
+
+  it('keeps the two orders apart', () => {
+    const r = (id: number, weight: number, accord: number, votes: number): NoteRow =>
+      [id, 'x', 'y', 0, 'u', 4, votes, weight, 'Oud', 'b', accord, [0, 0, 0, 0], 'y/x'];
+    const rows = [r(1, 100, 20, 9000), r(2, 100, 92, 50), r(3, 95, 100, 9999)];
+    expect([...rows].sort(selectRows).map((x) => x[0])).toEqual([1, 2, 3]);
+    expect([...rows].sort(compareRows).map((x) => x[0])).toEqual([2, 1, 3]);
   });
 
   it('only lists perfumes whose weight for the note is above 0', () => {
