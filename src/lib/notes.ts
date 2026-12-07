@@ -250,17 +250,6 @@ export function filesFor(data: NotesData, selection: Selection | null, members: 
  */
 export const availableMembers = (data: NotesData, family: FamilyRef) => family.members.filter((m) => data.noteByName.has(m));
 
-/**
- * Which accord a note file's accord column measures: the note's own accord ("Rose" -> rose), else
- * its first family's ("Cambodian Oud" -> oud). The index doesn't name it, so this mirrors the
- * build script: a family accord, unless the note has none, then the note's own name.
- */
-export function noteAccordLabel(data: NotesData, note: NoteRef): string {
-  const family = data.index.families.find((f) => note.families.includes(f.id) && f.accord);
-  const own = note.name.toLowerCase();
-  return family?.accord && family.accord.toLowerCase() !== own ? family.accord : own;
-}
-
 // ---------- rows ----------
 
 /**
@@ -300,7 +289,9 @@ export function filterRows(rows: NoteRow[], f: NoteFilters): NoteRow[] {
   );
 }
 
-const byWeight = (a: NoteRow, b: NoteRow) => b[C.weight] - a[C.weight] || b[C.votes] - a[C.votes] || a[C.id] - b[C.id];
+/** Same order as the build (scripts/lib/fragrantica.ts compareRows): weight, accord, votes, id. */
+const byWeight = (a: NoteRow, b: NoteRow) =>
+  b[C.weight] - a[C.weight] || b[C.accord] - a[C.accord] || b[C.votes] - a[C.votes] || a[C.id] - b[C.id];
 const byVotes = (a: NoteRow, b: NoteRow) => b[C.votes] - a[C.votes] || byWeight(a, b);
 const byRating = (a: NoteRow, b: NoteRow) => b[C.rating] - a[C.rating] || byVotes(a, b);
 

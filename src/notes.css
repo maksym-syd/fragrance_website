@@ -26,10 +26,16 @@
 .notes-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .notes-title > * { overflow-wrap: anywhere; min-width: 0; }
 
-.notes-weight { display: flex; align-items: center; gap: 8px; }
-.notes-bar { flex: 1; max-width: 320px; height: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
+/* Note weight (thick) over the matching accord (thin). Labels stay in their own column. */
+.notes-bars { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; max-width: 460px; }
+.notes-bar { height: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
 .notes-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
-.notes-weight .num { min-width: 3ch; text-align: right; }
+.notes-bar-accord { height: 4px; }
+.notes-bar-accord > span { background: color-mix(in oklab, var(--accent) 55%, var(--muted)); }
+.notes-bars .num { text-align: right; }
+.notes-accord { white-space: nowrap; }
+/* Fixed-width numbers, so "accord 100" and "accord 69" leave the bars the same length. */
+.notes-digits { display: inline-block; min-width: 3ch; text-align: right; }
 
 .notes-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--ink-2); overflow-wrap: anywhere; }
 .notes-meta.muted { color: var(--muted); }

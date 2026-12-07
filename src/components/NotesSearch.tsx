@@ -12,7 +12,6 @@ import {
   loadNotesIndex,
   MIN_VOTE_OPTIONS,
   narrowToMembers,
-  noteAccordLabel,
   peekNoteFile,
   peekNotesIndex,
   POSITION_LABEL,
@@ -38,6 +37,7 @@ const PAGE = 50;
 /** Families with more variants than this start collapsed (Rose has 36), so phones see results. */
 const CHIP_LIMIT = 12;
 const LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/';
+const pct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Notes tab: rank perfumes by how prominent a note is. Needs no room data. */
@@ -108,8 +108,8 @@ export function NotesExplorer({ data }: { data: NotesData }) {
     return { pool: base.length, rows: sortRows(filterRows(base, filters), filters.sort) };
   }, [loaded, family, members, filters]);
 
-  // Note files carry the note's own accord, else its family's; family files the family's.
-  const accord = family ? family.accord : note ? noteAccordLabel(data, note) : null;
+  // The accord the file's accord column measures; the index names it (null: no accord).
+  const accord = family ? family.accord : note?.accord ?? null;
 
   return (
     <div className="notes stack">
@@ -133,7 +133,7 @@ export function NotesExplorer({ data }: { data: NotesData }) {
         />
         <p className="muted small">
           Weight = how strongly Fragrantica members vote this note in the perfume, relative to its strongest note
-          (100).
+          (100). The thin bar is the matching accord, which splits the many perfumes tied at 100.
         </p>
       </div>
 
@@ -407,7 +407,8 @@ function Results({ rows, pool, accord, showMatched }: { rows: NoteRow[]; pool: n
 
 export function ResultRow({ rank, row, accord, showMatched }: { rank: number; row: NoteRow; accord: string | null; showMatched: boolean }) {
   const url = fragranticaUrl(row[C.id], row[C.slug]);
-  const weight = Math.max(0, Math.min(100, Math.round(row[C.weight])));
+  const weight = pct(row[C.weight]);
+  const accordStrength = pct(row[C.accord]);
   const seasons = topSeasons(row);
   const year = row[C.year];
   return (
@@ -421,16 +422,26 @@ export function ResultRow({ rank, row, accord, showMatched }: { rank: number; ro
             {year ? ` · ${year}` : ''}
           </span>
         </div>
-        <div className="notes-weight" title={`Weight ${weight} of 100`}>
-          <span className="notes-bar" aria-hidden>
+        {/* Weight saturates at 100 for many perfumes; the thinner accord bar tells those apart. */}
+        <div className="notes-bars">
+          <span className="notes-bar" aria-hidden title={`Note weight ${weight} of 100`}>
             <span style={{ width: `${weight}%` }} />
           </span>
-          <span className="num small"><strong>{weight}</strong><span className="sr-only"> out of 100 weight</span></span>
+          <span className="num small"><strong className="notes-digits">{weight}</strong><span className="sr-only"> note weight out of 100</span></span>
+          {accord && (
+            <>
+              <span className="notes-bar notes-bar-accord" aria-hidden title={`${accord} accord ${accordStrength} of 100`}>
+                <span style={{ width: `${accordStrength}%` }} />
+              </span>
+              <span className="num fine muted notes-accord">
+                {accord} accord <span className="notes-digits">{accordStrength}</span>
+              </span>
+            </>
+          )}
         </div>
         <p className="notes-meta small">
           {showMatched && <span className="notes-matched">{row[C.matched]}</span>}
           <span>{POSITION_LABEL[row[C.position]] ?? ''}</span>
-          {accord && row[C.accord] > 0 && <span>{accord} accord {row[C.accord]}</span>}
         </p>
         <p className="notes-meta small muted">
           <span className="num">★ {row[C.rating].toFixed(2)}</span>

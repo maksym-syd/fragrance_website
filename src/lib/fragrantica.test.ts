@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  buildFamilies, buildNotes, familiesMarkdown, headBase, mergeNotes, parseWeighted, readPerfumes, seasonPercents, slugify,
+  buildFamilies, buildNotes, compareRows, familiesMarkdown, headBase, mergeNotes, parseWeighted, readPerfumes, seasonPercents, slugify,
 } from '../../scripts/lib/fragrantica';
 import type { NoteFile, NoteRow } from './notes-format';
 
@@ -103,6 +103,18 @@ describe('buildNotes', () => {
     expect(rows.map((r) => r[0])).toEqual([1031, 15231]); // same weight, more votes first; 19-vote and unvoted rows left out
     const expected: NoteRow = [1031, 'M7', 'Yves Saint Laurent', 2002, 'm', 4.39, 3726, 100, 'Agarwood (Oud)', 'm', 100, [44, 13, 6, 36], 'Yves-Saint-Laurent/M7'];
     expect(rows[0]).toEqual(expected);
+  });
+
+  it('names the accord each note file measures: its own, else its family\'s, else null', () => {
+    const accordOf = Object.fromEntries(out.index.notes.map((n) => [n.name, n.accord]));
+    expect(accordOf).toMatchObject({ Rose: 'rose', 'Agarwood (Oud)': 'oud', 'Indian Oud': 'oud', Cloudberry: null });
+  });
+
+  it('ranks ties at weight 100 by accord strength, then votes, then id', () => {
+    const r = (id: number, weight: number, accord: number, votes: number): NoteRow =>
+      [id, 'x', 'y', 0, 'u', 4, votes, weight, 'Oud', 'b', accord, [0, 0, 0, 0], 'y/x'];
+    const rows = [r(1, 100, 20, 9000), r(2, 100, 92, 50), r(3, 95, 100, 9999), r(4, 100, 92, 50), r(5, 100, 92, 60)];
+    expect(rows.sort(compareRows).map((x) => x[0])).toEqual([5, 2, 4, 1, 3]);
   });
 
   it('only lists perfumes whose weight for the note is above 0', () => {

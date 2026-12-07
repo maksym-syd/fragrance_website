@@ -23,6 +23,12 @@ export interface NoteRef {
   count: number;
   /** Ids of the families this note belongs to (may be empty or several). */
   families: string[];
+  /**
+   * The accord this note file's accord column measures: the note's own accord ("Rose" -> rose),
+   * else its family's ("Cambodian Oud" -> oud), else null (the column is then all 0).
+   * Optional: older indexes don't have it.
+   */
+  accord?: string | null;
 }
 
 export interface FamilyRef {
@@ -36,7 +42,10 @@ export interface FamilyRef {
   count: number;
 }
 
-/** A note file or family file. Rows sorted by weight desc, then votes desc. */
+/**
+ * A note file or family file. Rows sorted by weight desc, then accord strength desc (weight
+ * saturates at 100, the accord separates those rows), then votes desc, then id asc.
+ */
 export interface NoteFile {
   /** Columns of each row, in this order. */
   rows: NoteRow[];

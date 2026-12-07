@@ -12,7 +12,8 @@
    "name": "Vanilla",
    "file": "n/vanilla-fixture.json",
    "count": 14,
-   "families": []
+   "families": [],
+   "accord": "vanilla"
   },
   {
    "name": "Turkish Rose",
@@ -20,7 +21,8 @@
    "count": 13,
    "families": [
     "rose"
-   ]
+   ],
+   "accord": "rose"
   },
   {
    "name": "Bulgarian Rose",
@@ -28,7 +30,8 @@
    "count": 13,
    "families": [
     "rose"
-   ]
+   ],
+   "accord": "rose"
   },
   {
    "name": "Cambodian Oud",
@@ -36,13 +39,15 @@
    "count": 12,
    "families": [
     "oud"
-   ]
+   ],
+   "accord": "oud"
   },
   {
    "name": "Bergamot",
    "file": "n/bergamot-fixture.json",
    "count": 12,
-   "families": []
+   "families": [],
+   "accord": null
   },
   {
    "name": "Agarwood (Oud)",
@@ -50,7 +55,8 @@
    "count": 11,
    "families": [
     "oud"
-   ]
+   ],
+   "accord": "oud"
   },
   {
    "name": "Indian Oud",
@@ -58,7 +64,8 @@
    "count": 11,
    "families": [
     "oud"
-   ]
+   ],
+   "accord": "oud"
   },
   {
    "name": "Rose",
@@ -66,7 +73,8 @@
    "count": 10,
    "families": [
     "rose"
-   ]
+   ],
+   "accord": "rose"
   },
   {
    "name": "Damask Rose",
@@ -74,7 +82,8 @@
    "count": 10,
    "families": [
     "rose"
-   ]
+   ],
+   "accord": "rose"
   },
   {
    "name": "Oud",
@@ -82,7 +91,8 @@
    "count": 7,
    "families": [
     "oud"
-   ]
+   ],
+   "accord": "oud"
   }
  ],
  "families": [

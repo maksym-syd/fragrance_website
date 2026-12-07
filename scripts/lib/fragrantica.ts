@@ -367,9 +367,15 @@ export interface BuildOptions {
 // so files need enough rows for filtered views; families get more because they are the main search.
 // Measured on the 2026-09-20 dataset (note cap / family cap -> MB gzipped, whole folder):
 // 600/600 10.8, 200/200 5.7, 100/100 3.8, 50/50 2.5. Each file is fetched on its own.
-export const DEFAULTS: Omit<BuildOptions, 'generated'> = { minVotes: 20, cap: 150, familyCap: 400, minPerfumes: 3 };
+export const DEFAULTS: Omit<BuildOptions, 'generated'> = { minVotes: 20, cap: 300, familyCap: 1000, minPerfumes: 3 };
 
-const compareRows = (a: NoteRow, b: NoteRow) => b[7] - a[7] || b[6] - a[6] || a[0] - b[0];
+/**
+ * "Prominence": weight desc, then the matching accord's strength desc, then votes desc, then id.
+ * The dataset has no per-note vote counts, and weight is normalised so a perfume's strongest note
+ * is 100 (hundreds of oud perfumes tie there). Accord strength is the separate, also community-
+ * voted accord score, so it splits those ties. src/lib/notes.ts sorts the same way.
+ */
+export const compareRows = (a: NoteRow, b: NoteRow) => b[7] - a[7] || b[10] - a[10] || b[6] - a[6] || a[0] - b[0];
 
 function makeRow(p: Perfume, matched: string, hit: NoteHit, accord: string | null): NoteRow {
   return [
@@ -451,7 +457,7 @@ export function buildNotes(all: Perfume[], opts: BuildOptions): BuildResult {
     // The note's own accord ("Rose" -> rose), else its family's ("Bulgarian Rose" -> rose).
     const accord = accordLower.get(note.toLowerCase()) ?? families.find((f) => fams.includes(f.id) && f.accord)?.accord ?? null;
     const rows = byNote.get(note)!.map((p) => makeRow(p, note, p.notes.get(note)!, accord));
-    noteRefs.push({ name: note, file: put('n', note, encodeFile(rows, opts.cap)), count: Math.min(rows.length, opts.cap), families: fams });
+    noteRefs.push({ name: note, file: put('n', note, encodeFile(rows, opts.cap)), count: Math.min(rows.length, opts.cap), families: fams, accord });
   }
 
   const index: NotesIndex = {
@@ -491,7 +497,7 @@ export function familiesMarkdown(out: BuildResult): string {
     'per-file row cap. Members are listed most common first.',
     '',
     `**Files are not complete lists.** Each note file holds the top ${DEFAULTS.cap} perfumes and each family file`,
-    `the top ${DEFAULTS.familyCap}, ranked by the note's weight, then by votes (then id). A family row uses its`,
+    `the top ${DEFAULTS.familyCap}, ranked by the note's weight, then the matching accord's strength, then votes (then id). A family row uses its`,
     'strongest member note. The "Perfumes" column below is the full count; the file has at most the cap.',
     '',
     `## Families (${out.index.families.length})`,

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { NotesIndex } from '../lib/notes-format';
+import type { NoteRow, NotesIndex } from '../lib/notes-format';
 import { loadNoteFile, prepareIndex, resetNotes, searchNotes, type NotesData } from '../lib/notes';
 import NotesSearch, { NotesExplorer, ResultRow, SuggestionLabel } from './NotesSearch';
 
@@ -69,7 +69,7 @@ describe('NotesSearch', () => {
     expect(html).toContain('Dimmed variant has too few rated perfumes');
     expect(html).toMatch(/notes-matched">Cambodian Oud</);
     expect(html).toMatch(/notes-matched">Indian Oud</);
-    expect(html).toMatch(/oud accord \d+/);
+    expect(html).toMatch(/oud accord <span class="notes-digits">\d+</);
     const fam = data.familyById.get('oud')!;
     // Default floor is 50 votes, so fewer than the file holds.
     const shown = count(html, 'class="notes-row"');
@@ -133,6 +133,23 @@ describe('NotesSearch', () => {
     expect(text[0]).toMatch(/^Oud — family · 5 variants\d+ perfumes$/);
     expect(text).toContain(`Cambodian Oud · in Oud${data.noteByName.get('Cambodian Oud')!.count} perfumes`);
     expect(text).toContain(`Oud · in Oud${data.noteByName.get('Oud')!.count} perfumes`);
+  });
+
+  it('shows the accord as a second bar, so rows tied at weight 100 still differ', () => {
+    const r = (accord: number): NoteRow => [1, 'P', 'B', 2020, 'u', 4, 100, 100, 'Oud', 'b', accord, [25, 25, 25, 25], 'B/P'];
+    const strong = renderToStaticMarkup(<ResultRow rank={1} row={r(100)} accord="oud" showMatched />);
+    const weak = renderToStaticMarkup(<ResultRow rank={2} row={r(20)} accord="oud" showMatched />);
+    expect(strong).toContain('notes-bar-accord');
+    expect(strong).toMatch(/oud accord <span class="notes-digits">100</);
+    expect(weak).toMatch(/oud accord <span class="notes-digits">20</);
+    expect(weak).toMatch(/notes-bar-accord[^>]*><span style="width:20%"/);
+    expect(renderToStaticMarkup(<ResultRow rank={1} row={r(0)} accord={null} showMatched />)).not.toContain('notes-bar-accord');
+  });
+
+  it('labels a single note\'s accord from the index', async () => {
+    const html = await render('?note=Cambodian+Oud&min=20');
+    expect(html).toContain('notes-bar-accord');
+    expect(html).toMatch(/oud accord <span class="notes-digits">\d+</);
   });
 
   it('renders scraped strings as text, never markup', () => {

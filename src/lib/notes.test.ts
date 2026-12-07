@@ -12,7 +12,6 @@ import {
   loadNoteFile,
   loadNotesIndex,
   narrowToMembers,
-  noteAccordLabel,
   peekNoteFile,
   peekNotesIndex,
   prepareIndex,
@@ -119,6 +118,10 @@ describe('filterRows', () => {
 describe('sortRows', () => {
   const rows = [row(1, { weight: 50, votes: 10, rating: 4.5 }), row(2, { weight: 90, votes: 5, rating: 3 }), row(3, { weight: 50, votes: 900, rating: 4.5 })];
   it('sorts by prominence, then votes', () => expect(sortRows(rows, 'weight').map((r) => r[0])).toEqual([2, 3, 1]));
+  it('breaks weight ties on accord strength before votes, then id', () => {
+    const tied = [row(1, { weight: 100, accord: 20, votes: 9000 }), row(2, { weight: 100, accord: 92, votes: 50 }), row(4, { weight: 100, accord: 92, votes: 50 }), row(3, { weight: 95, accord: 100, votes: 9999 })];
+    expect(sortRows(tied, 'weight').map((r) => r[0])).toEqual([2, 4, 1, 3]);
+  });
   it('sorts by votes', () => expect(sortRows(rows, 'votes').map((r) => r[0])).toEqual([3, 1, 2]));
   it('sorts by rating, then votes', () => expect(sortRows(rows, 'rating').map((r) => r[0])).toEqual([3, 1, 2]));
   it('does not reorder the shared input', () => {
@@ -191,13 +194,6 @@ describe('members without a file of their own', () => {
     expect(some.members).toEqual(['Indian Oud']);
     expect(readNotesParams(new URLSearchParams('family=oud&only=Indonesian+Oud'), data).members).toBeNull();
   });
-});
-
-describe('noteAccordLabel', () => {
-  const note = (name: string) => data.noteByName.get(name)!;
-  it("uses the family's accord for a variant", () => expect(noteAccordLabel(data, note('Cambodian Oud'))).toBe('oud'));
-  it('uses the note itself when it names the accord', () => expect(noteAccordLabel(data, note('Rose'))).toBe('rose'));
-  it('falls back to the note name without a family', () => expect(noteAccordLabel(data, note('Vanilla'))).toBe('vanilla'));
 });
 
 describe('filesFor', () => {
