@@ -126,6 +126,43 @@ describe('matchExact', () => {
   });
 });
 
+describe('earlier catalog names', () => {
+  // Bottles added before the leading-number fix carry the old, cut-off names.
+  const faubourg = entry('24, Faubourg', 'Hermès', 0, { concentration: 'EDP', aliases: [', Faubourg'] });
+  const million = entry('1 Million', 'Paco Rabanne', 0, { concentration: 'EDT', aliases: ['Million'] });
+  const index = indexByKey([faubourg, million, entry('1 Million Lucky', 'Paco Rabanne', 0, { aliases: ['Million Lucky'] })]);
+
+  it('the folded key does not ignore the restored number, so an alias is needed', () => {
+    expect(looseKey(', Faubourg', 'Hermès')).not.toBe(looseKey('24, Faubourg', 'Hermès'));
+  });
+
+  it('an old name still finds its entry, and so does the new one', () => {
+    for (const name of [', Faubourg', '24, Faubourg', '24 Faubourg']) {
+      const m = matchExact(index, name, 'Hermès', 'EDP');
+      expect(m.kind === 'match' && m.entry).toBe(faubourg);
+    }
+    const m = matchExact(index, 'Million', 'Paco Rabanne', null);
+    expect(m.kind === 'match' && m.entry.name).toBe('1 Million');
+  });
+
+  it('aliases are not searchable names', () => {
+    const c = buildCatalog([faubourg], vocab);
+    expect(searchCatalog(c, 'faubourg').map((e) => e.name)).toEqual(['24, Faubourg']);
+  });
+
+  it('round-trip through the catalog file', () => {
+    const row: SourceRow = {
+      name: '24, Faubourg', brand: 'Hermès', year: 1995, concentration: 'EDP', ratings: 1, url: 'u',
+      accords: ['floral'], top: [], heart: [], base: [], perfumers: [], aliases: [', Faubourg'],
+    };
+    const file = encodeCatalog([row, { ...row, name: 'Kelly Calèche', aliases: undefined }], 'x');
+    expect(file.alias).toEqual([[0, [', Faubourg']]]);
+    const c = decodeCatalog(JSON.parse(JSON.stringify(file)) as CatalogFile);
+    expect(c.byKey.get(looseKey(', Faubourg', 'Hermès'))?.map((e) => e.name)).toEqual(['24, Faubourg']);
+    expect(c.entries.find((e) => e.name === 'Kelly Calèche')?.aliases).toBeUndefined();
+  });
+});
+
 describe('house aliases', () => {
   it('unifies the known variants and leaves others alone', () => {
     expect(canonicalHouse('YSL')).toBe('Yves Saint Laurent');
@@ -188,6 +225,17 @@ describe('the shipped catalog file', () => {
     expect(first('Terre d Hermes')).toMatchObject({ name: "Terre d'Hermès", brand: 'Hermès' });
     expect(first('aventus').name).toBe('Aventus');
     expect(first('mojave ghost')).toMatchObject({ name: 'Mojave Ghost', concentration: 'EDP', year: 2014 });
+  });
+
+  it('has the leading numbers the source dropped, and still answers to the old names', () => {
+    const names = new Set(real.entries.map((e) => e.name));
+    for (const n of ['24, Faubourg', '1 Million', '1,000 Lilies', '150: Contemporary', '9:00 PM Friday Night', '5th Avenue']) {
+      expect(names).toContain(n);
+    }
+    expect(real.entries.filter((e) => /^[,:]/.test(e.name))).toEqual([]);
+    const m = matchExact(real.byKey, 'Million', 'Paco Rabanne', 'EDT');
+    expect(m.kind === 'match' && m.entry.name).toBe('1 Million');
+    expect(real.byKey.get(looseKey(', Faubourg', 'Hermès'))?.every((e) => e.name.startsWith('24, Faubourg'))).toBe(true);
   });
 
   it('holds no junk accords and no non-fragrance products', () => {

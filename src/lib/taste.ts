@@ -101,34 +101,35 @@ export function sortByCommon(rows: LiftRow[]): LiftRow[] {
   return [...rows].sort((a, b) => b.totalRankings - a.totalRankings || a.tag.localeCompare(b.tag));
 }
 
+export interface TagInsight {
+  tag: string;
+  /** Names of people who rank this tag half a tier or more above their own average. */
+  up: string[];
+  /** Names of people who rank it half a tier or more below. */
+  down: string[];
+}
+
 /**
- * One-line readings of a tag table, strongest first, using lift (relative to each person's own
- * average) so a generous ranker doesn't "like" everything. A line needs 2+ people and 3+ rankings.
+ * Readings of a tag table, strongest first, using lift (relative to each person's own average) so
+ * a generous ranker doesn't "like" everything. A reading needs 2+ people and 3+ rankings, and
+ * either everyone pulling the same way or people pulling opposite ways.
  */
-export function tagInsights(rows: LiftRow[], nameOf: (id: string) => string, limit = 6): string[] {
-  const found: Array<{ text: string; strength: number }> = [];
+export function tagInsights(rows: LiftRow[], nameOf: (id: string) => string, limit = 6): TagInsight[] {
+  const found: Array<TagInsight & { strength: number }> = [];
   for (const row of rows) {
     const entries = [...row.perMember.entries()];
     if (entries.length < 2 || row.totalRankings < 3) continue;
-    const up = entries.filter(([, v]) => v.lift >= PULL);
-    const down = entries.filter(([, v]) => v.lift <= -PULL);
-    const names = (list: typeof entries) => list.map(([id]) => nameOf(id)).join(', ');
-    const strength = divide(row) ?? 0;
+    const up = entries.filter(([, v]) => v.lift >= PULL).map(([id]) => nameOf(id));
+    const down = entries.filter(([, v]) => v.lift <= -PULL).map(([id]) => nameOf(id));
+    const everyone = up.length === entries.length || down.length === entries.length;
+    if (!everyone && !(up.length > 0 && down.length > 0)) continue;
     const meanLift = entries.reduce((s, [, v]) => s + Math.abs(v.lift), 0) / entries.length;
-    let text: string | null = null;
-    if (up.length === entries.length) text = `Everyone ranks ${row.tag} above their usual`;
-    else if (down.length === entries.length) text = `Everyone ranks ${row.tag} below their usual`;
-    // Two people pulling opposite ways: "Only Ana is into oud" would hide that Ken dislikes it.
-    else if (entries.length === 2 && up.length === 1 && down.length === 1) text = `${row.tag} divides you: ${names(up)} ▲ · ${names(down)} ▼`;
-    else if (up.length === 1 && down.length === entries.length - 1) text = `Only ${names(up)} is into ${row.tag}`;
-    else if (down.length === 1 && up.length === entries.length - 1) text = `Everyone but ${names(down)} is into ${row.tag}`;
-    else if (up.length > 0 && down.length > 0) text = `${row.tag} divides you: ${names(up)} ▲ · ${names(down)} ▼`;
-    if (text) found.push({ text, strength: Math.max(strength, meanLift) });
+    found.push({ tag: row.tag, up, down, strength: Math.max(divide(row) ?? 0, meanLift) });
   }
   return found
     .sort((a, b) => b.strength - a.strength)
     .slice(0, limit)
-    .map((f) => f.text);
+    .map(({ tag, up, down }) => ({ tag, up, down }));
 }
 
 // ---------------------------------------------------------------------------

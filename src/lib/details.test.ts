@@ -104,6 +104,12 @@ describe('suggestion sources', () => {
     expect(opts.map((o) => o.kind)).toEqual(['room', 'catalog']);
   });
 
+  it('hides a renamed catalog entry when the room has it under its old name', () => {
+    const old = [frag({ id: '9', name: ', Faubourg', house: 'Hermès' })];
+    const renamed = entry({ name: '24, Faubourg', brand: 'Hermès', aliases: [', Faubourg'] });
+    expect(nameOptions('faubourg', old, [renamed], false)).toEqual([]);
+  });
+
   it('in edit mode lists catalog entries only', () => {
     expect(nameOptions('chamo', room, [], false)).toEqual([]);
   });

@@ -19,6 +19,8 @@ export interface SourceRow {
   base: string[];
   perfumers: string[];
   url: string;
+  /** Earlier catalog spellings of this name (the digit-less ones, see repairName). Lookup only. */
+  aliases?: string[];
 }
 
 export interface CleanStats {
@@ -26,6 +28,8 @@ export interface CleanStats {
   headerRows: number;
   excludedProducts: number;
   namesCleaned: number;
+  /** Names whose leading number was restored by repairName. */
+  namesRepaired: number;
   concentrationRecovered: number;
   kept: number;
 }
@@ -93,6 +97,71 @@ function recoverConcentration(name: string): Concentration | null {
   return null;
 }
 
+/**
+ * Names the slug can't settle, keyed by the URL path after /Perfumes/. "{name}" stands for the
+ * CSV's name. Used where the slug doesn't start with the number ("Loewe_001_Man"), where it adds a
+ * year ("222-1932"), or where it can't say how the digits were joined ("01_01_00").
+ */
+export const NAME_OVERRIDES: Record<string, string> = {
+  'Demeter_Fragrance_Library/01_01_00_R': '01-{name}',
+  'Guerlain/1828-2018-edition-190eme-anniversaire-absolu-parfum': '1828-{name}',
+  'Loewe/Loewe_001_Man': '001 {name}',
+  'Loewe/Loewe_001_Man_Eau_de_Toilette': '001 {name}',
+  'Loewe/Loewe_001_Woman': '001 {name}',
+  'Loewe/Loewe_001_Woman_Eau_de_Toilette': '001 {name}',
+  'Chanel/Les_Exclusifs_de_Chanel__1932_Eau_de_Toilette': '1932 {name}',
+  'Chanel/Les_Exclusifs_de_Chanel__1932_Eau_de_Parfum': '1932 {name}',
+  'Chanel/Les_Exclusifs_de_Chanel__28_La_Pausa': '28 {name}',
+  'Chanel/Les_Exclusifs_de_Chanel__31_Rue_Cambon_Eau_de_Parfum': '31 {name}',
+  'Cerruti/Cerruti_1881_Acqua_Forte': '1881 {name}',
+  'Le_Galion/222-1932': '222',
+  'Black_Phoenix_Alchemy_Lab/13-2019': '13',
+  'Black_Phoenix_Alchemy_Lab/13-2019-v-2': '13 {name}',
+  'Roja_Parfums/51-2023-eau-de-parfum': '51 {name}',
+};
+
+const slugOf = (url: string) => url.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() ?? '';
+
+/** The digits a Parfumo URL slug opens with: ".../Hermes/24_Faubourg" -> "24", ".../4-20pm" -> "420". */
+export function slugDigits(url: string): string {
+  return /^[\d_-]*/.exec(slugOf(url))![0].replace(/\D/g, '');
+}
+
+// A name that can't be whole: it opens with joining punctuation (", Faubourg", ":00 PM", "° Black", "ᵉ Sens"),
+// "'s", or an ordinal ending ("th Avenue").
+const TRUNCATED = /^(?:[\s,.:;/|\-–%°\p{Lm}]|['’]s\b|(?:st|nd|rd|th)\b)/u;
+
+/**
+ * The source moved every leading number out of Name into its Number column ("24" + ", Faubourg",
+ * "1" + "Million"), and sometimes kept only part of it ("11." for "11.2 Spicematic"). Put the
+ * number back when the URL slug starts with exactly those digits, or when the name is visibly cut
+ * off. Anything else is left as the CSV has it. The rest of the name keeps the CSV's casing.
+ */
+export function repairName(name: string, number: string, url: string, brand = ''): string {
+  const path = url.replace(/^.*?\/Perfumes\//, '');
+  if (path in NAME_OVERRIDES) return NAME_OVERRIDES[path].replace('{name}', name);
+  const m = /^(\d+)(\.?)$/.exec(number.trim());
+  if (!m || !name) return name;
+  const [, digits, dot] = m;
+  const slug = slugDigits(url);
+  let prefix = digits;
+  if (dot) {
+    // "1." with slug "1-05" was "1.05". A bare "1." can't be placed, so it is left alone.
+    const extra = slug.startsWith(digits) ? slug.slice(digits.length) : '';
+    if (!extra) return name;
+    prefix = `${digits}.${extra}`;
+  }
+  // A perfume called just "10" comes through as the house name ("Bogue" by Bogue).
+  const onlyNumber = !!brand && name.toLowerCase() === brand.split(' / ')[0].trim().toLowerCase();
+  // No space where the slug has none: ".../4mbr0x" is "4MBR0X", not "4 MBR0X".
+  const glued = TRUNCATED.test(name) || (/^\p{L}/u.test(name) && /^[\d_-]*\d[a-z]/i.test(slugOf(url)));
+  const out = onlyNumber ? prefix : glued ? `${prefix}${name}` : `${prefix} ${name}`;
+  if (!slug) return TRUNCATED.test(name) ? out : name;
+  // The slug's number must be the repaired name's number, punctuation aside ("9:00" is "900").
+  const leading = /^[\d\s,.:;/|\-–°′″]*/.exec(out)![0].replace(/\D/g, '');
+  return leading === slug ? out : name;
+}
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** "Mojave Ghost Byredo 2014 Eau de Parfum" -> "Mojave Ghost" (only when that tail is present). */
@@ -150,18 +219,22 @@ const tags = (raw: string) => [
 export function cleanRows(csvText: string): { rows: SourceRow[]; stats: CleanStats } {
   const [header, ...raw] = parseCsv(csvText);
   const col = Object.fromEntries(header.map((h, i) => [h, i]));
-  const stats: CleanStats = { rows: raw.length, headerRows: 0, excludedProducts: 0, namesCleaned: 0, concentrationRecovered: 0, kept: 0 };
+  const stats: CleanStats = { rows: raw.length, headerRows: 0, excludedProducts: 0, namesCleaned: 0, namesRepaired: 0, concentrationRecovered: 0, kept: 0 };
   const rows: SourceRow[] = [];
   for (const r of raw) {
     const get = (c: string) => (r[col[c]] === 'NA' ? '' : (r[col[c]] ?? '').trim());
     // The source has its header repeated 10 times mid-file; that's where "Main Accords" came from.
     if (get('Name') === 'Name') { stats.headerRows++; continue; }
     const conc = get('Concentration');
-    const rawName = get('Name');
+    const csvName = get('Name');
+    const rawName = repairName(csvName, get('Number'), get('URL'), get('Brand'));
     if ((conc && NON_FRAGRANCE.test(conc)) || NON_FRAGRANCE_NAME.test(rawName)) { stats.excludedProducts++; continue; }
-    const stripped = stripNameNoise(rawName, get('Brand'), conc);
-    const name = dropScriptAlias(stripped);
+    const tidy = (n: string) => dropScriptAlias(stripNameNoise(n, get('Brand'), conc));
+    const name = tidy(rawName);
     if (name !== rawName) stats.namesCleaned++;
+    // The name the catalog used to carry, kept so bottles already added under it still match.
+    const oldName = rawName === csvName ? name : tidy(csvName);
+    if (oldName !== name) stats.namesRepaired++;
     let concentration = mapConcentration(conc);
     if (!conc) {
       concentration = recoverConcentration(name);
@@ -181,6 +254,7 @@ export function cleanRows(csvText: string): { rows: SourceRow[]; stats: CleanSta
       base: tags(get('Base_Notes')),
       perfumers: cleanPerfumers(get('Perfumers')),
       url: get('URL'),
+      ...(oldName !== name && oldName ? { aliases: [oldName] } : {}),
     });
   }
   stats.kept = rows.length;
@@ -234,6 +308,7 @@ export function encodeCatalog(input: SourceRow[], generated: string): CatalogFil
   const accords = dictionary(rows.flatMap((r) => r.accords));
   const perfumers = dictionary(rows.flatMap((r) => r.perfumers));
   const ids = (list: string[], d: { index: Map<string, number> }) => list.map((v) => d.index.get(v)!);
+  const alias = rows.flatMap((r, i): Array<[number, string[]]> => (r.aliases?.length ? [[i, r.aliases]] : []));
   return {
     version: 1,
     generated,
@@ -251,5 +326,6 @@ export function encodeCatalog(input: SourceRow[], generated: string): CatalogFil
     heart: rows.map((r) => ids(r.heart, notes)),
     base: rows.map((r) => ids(r.base, notes)),
     perf: rows.map((r) => ids(r.perfumers, perfumers)),
+    ...(alias.length ? { alias } : {}),
   };
 }

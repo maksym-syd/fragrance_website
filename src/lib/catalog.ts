@@ -24,6 +24,11 @@ export interface CatalogFile {
   heart: number[][];
   base: number[][];
   perf: number[][];
+  /**
+   * Earlier names of some entries, as [entry index, names]. The source dropped leading numbers
+   * ("24, Faubourg" was ", Faubourg"); bottles added under the old name must still find their entry.
+   */
+  alias?: Array<[number, string[]]>;
 }
 
 export interface CatalogEntry {
@@ -39,6 +44,8 @@ export interface CatalogEntry {
   perfumers: string[];
   /** Notes with no known position. Only curated quick-add picks have these. */
   flat?: string[];
+  /** Earlier catalog names. Matched by exact lookups, never shown or searched. */
+  aliases?: string[];
 }
 
 export interface Catalog {
@@ -60,14 +67,23 @@ export interface Catalog {
 
 const squash = (s: string) => s.replace(/ /g, '');
 
-/** Entries grouped by looseKey(), for exact lookups. */
-export function indexByKey<T extends Pick<CatalogEntry, 'name' | 'brand'>>(entries: T[]): Map<string, T[]> {
+/** Every looseKey() an entry answers to: its name, then any earlier names. */
+export function entryKeys(e: Pick<CatalogEntry, 'name' | 'brand' | 'aliases'>): string[] {
+  return [...new Set([e.name, ...(e.aliases ?? [])].map((n) => looseKey(n, e.brand)))];
+}
+
+/**
+ * Entries grouped by looseKey(), for exact lookups. Earlier names are indexed too, so an old
+ * name finds the same entries it found before it was corrected.
+ */
+export function indexByKey<T extends Pick<CatalogEntry, 'name' | 'brand' | 'aliases'>>(entries: T[]): Map<string, T[]> {
   const byKey = new Map<string, T[]>();
   for (const e of entries) {
-    const k = looseKey(e.name, e.brand);
-    const list = byKey.get(k);
-    if (list) list.push(e);
-    else byKey.set(k, [e]);
+    for (const k of entryKeys(e)) {
+      const list = byKey.get(k);
+      if (list) list.push(e);
+      else byKey.set(k, [e]);
+    }
   }
   return byKey;
 }
@@ -89,6 +105,7 @@ export function buildCatalog(entries: CatalogEntry[], vocab: Pick<Catalog, 'bran
 export function decodeCatalog(f: CatalogFile): Catalog {
   if (f.version !== 1 || !Array.isArray(f.name)) throw new Error('Unknown catalog format');
   const pick = (ids: number[], dict: string[]) => ids.map((i) => dict[i]);
+  const aliases = new Map(f.alias ?? []);
   const entries = f.name.map((name, i): CatalogEntry => ({
     name,
     brand: f.brands[f.brand[i]],
@@ -100,6 +117,7 @@ export function decodeCatalog(f: CatalogFile): Catalog {
     heart: pick(f.heart[i], f.notes),
     base: pick(f.base[i], f.notes),
     perfumers: pick(f.perf[i], f.perfumers),
+    ...(aliases.has(i) ? { aliases: aliases.get(i) } : {}),
   }));
   return buildCatalog(entries, { brands: f.brands, notes: f.notes, accords: f.accords, perfumers: f.perfumers });
 }
