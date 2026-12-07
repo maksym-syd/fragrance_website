@@ -63,7 +63,10 @@ describe('NotesSearch', () => {
     for (const m of ['Oud', 'Agarwood (Oud)', 'Cambodian Oud', 'Indian Oud']) {
       expect(html).toContain(`aria-pressed="true">${m}</button>`);
     }
-    expect(html).toContain('Variants in Oud · all');
+    expect(html).toContain('Variants in Oud · all 5');
+    // No note file of its own: shown, never hidden, but not pickable.
+    expect(html).toMatch(/is-unavailable is-on" aria-disabled="true" aria-pressed="true" title="Too few rated perfumes[^"]*">Indonesian Oud</);
+    expect(html).toContain('Dimmed variant has too few rated perfumes');
     expect(html).toMatch(/notes-matched">Cambodian Oud</);
     expect(html).toMatch(/notes-matched">Indian Oud</);
     expect(html).toMatch(/oud accord \d+/);
@@ -72,12 +75,28 @@ describe('NotesSearch', () => {
     const shown = count(html, 'class="notes-row"');
     expect(shown).toBeGreaterThan(0);
     expect(shown).toBeLessThanOrEqual(fam.count);
-    expect(html).toMatch(/\d+ perfumes<\/p>/);
+    expect(html).toMatch(/Top \d+ by prominence|\d+ of the top \d+ by prominence match your filters/);
+  });
+
+  it('collapses a long variant list, keeping switched-on variants visible', async () => {
+    const raw = JSON.parse(readFileSync(join(FIXTURE, 'index-fixture.json'), 'utf8')) as NotesIndex;
+    const rose = raw.families.find((f) => f.id === 'rose')!;
+    rose.members = [...Array.from({ length: 16 }, (_, i) => `Extra Rose ${i + 1}`), ...rose.members];
+    data = prepareIndex(raw);
+    const all = await render('?family=rose');
+    expect(all).toContain('Variants in Rose · all 20');
+    expect(count(all, 'class="tag tag-btn')).toBe(10);
+    expect(all).toContain('aria-expanded="false">+10 more</button>');
+    // Extra roses have no file: not pickable, so a narrowed list keeps the real variant it names.
+    const narrowed = await render('?family=rose&only=Bulgarian+Rose');
+    expect(all).not.toContain('>Bulgarian Rose</button>');
+    expect(narrowed).toContain('aria-pressed="true">Bulgarian Rose</button>');
+    expect(narrowed).not.toContain('>Turkish Rose</button>');
   });
 
   it('narrows a family to chosen variants', async () => {
     const html = await render('?family=oud&only=Cambodian+Oud&only=Indian+Oud');
-    expect(html).toContain('Variants in Oud · 2 of 4');
+    expect(html).toContain('Variants in Oud · 2 of 5');
     expect(html).toContain('aria-pressed="false">Agarwood (Oud)</button>');
     const matched = [...html.matchAll(/notes-matched">([^<]+)</g)].map((m) => m[1]);
     expect(matched.length).toBeGreaterThan(0);
@@ -111,7 +130,7 @@ describe('NotesSearch', () => {
 
   it('labels families and exact notes apart in the suggestions', () => {
     const text = searchNotes(data, 'oud').map((s) => renderToStaticMarkup(<SuggestionLabel s={s} />).replace(/<[^>]+>/g, ''));
-    expect(text[0]).toMatch(/^Oud — family · 4 variants\d+ perfumes$/);
+    expect(text[0]).toMatch(/^Oud — family · 5 variants\d+ perfumes$/);
     expect(text).toContain(`Cambodian Oud · in Oud${data.noteByName.get('Cambodian Oud')!.count} perfumes`);
     expect(text).toContain(`Oud · in Oud${data.noteByName.get('Oud')!.count} perfumes`);
   });

@@ -191,8 +191,10 @@ export function readNotesParams(params: URLSearchParams, data: NotesData | null)
     const only = params.getAll('only');
     const family = data?.familyById.get(familyId);
     if (only.length) {
-      const kept = family ? family.members.filter((m) => only.includes(m)) : only;
-      members = kept.length && (!family || kept.length < family.members.length) ? kept : null;
+      // Only members with their own file can be picked; all of those on is the whole family.
+      const pickable = family && data ? availableMembers(data, family) : null;
+      const kept = pickable ? pickable.filter((m) => only.includes(m)) : only;
+      members = kept.length && (!pickable || kept.length < pickable.length) ? kept : null;
     }
   } else if (noteName && (!data || data.noteByName.has(noteName))) {
     selection = { kind: 'note', name: noteName };
@@ -240,6 +242,23 @@ export function filesFor(data: NotesData, selection: Selection | null, members: 
   if (!family) return [];
   if (!members) return [family.file];
   return [family.file, ...members.map((m) => data.noteByName.get(m)?.file).filter((f): f is string => !!f)];
+}
+
+/**
+ * Members that have their own note file. A member with too few rated perfumes has none (it isn't
+ * in index.notes), so it can't be picked on its own; its perfumes still count in the whole family.
+ */
+export const availableMembers = (data: NotesData, family: FamilyRef) => family.members.filter((m) => data.noteByName.has(m));
+
+/**
+ * Which accord a note file's accord column measures: the note's own accord ("Rose" -> rose), else
+ * its first family's ("Cambodian Oud" -> oud). The index doesn't name it, so this mirrors the
+ * build script: a family accord, unless the note has none, then the note's own name.
+ */
+export function noteAccordLabel(data: NotesData, note: NoteRef): string {
+  const family = data.index.families.find((f) => note.families.includes(f.id) && f.accord);
+  const own = note.name.toLowerCase();
+  return family?.accord && family.accord.toLowerCase() !== own ? family.accord : own;
 }
 
 // ---------- rows ----------

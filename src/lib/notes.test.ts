@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NoteRow, NotesIndex } from './notes-format';
 import { NOTES_INDEX } from './notes-manifest';
 import {
+  availableMembers,
   C,
   DEFAULT_FILTERS,
   filesFor,
@@ -11,6 +12,7 @@ import {
   loadNoteFile,
   loadNotesIndex,
   narrowToMembers,
+  noteAccordLabel,
   peekNoteFile,
   peekNotesIndex,
   prepareIndex,
@@ -38,9 +40,10 @@ const INDEX: NotesIndex = {
     { name: 'Indian Oud', file: 'n/indian.json', count: 30, families: ['oud'] },
     { name: 'Rosé Wine', file: 'n/rose-wine.json', count: 12, families: [] },
     { name: 'Pink Pepper', file: 'n/pink-pepper.json', count: 700, families: [] },
+    { name: 'Vanilla', file: 'n/vanilla.json', count: 800, families: [] },
   ],
   families: [
-    { id: 'oud', label: 'Oud', members: ['Oud', 'Agarwood (Oud)', 'Cambodian Oud', 'Indian Oud'], accord: 'oud', file: 'f/oud.json', count: 800 },
+    { id: 'oud', label: 'Oud', members: ['Oud', 'Agarwood (Oud)', 'Cambodian Oud', 'Indian Oud', 'Indonesian Oud'], accord: 'oud', file: 'f/oud.json', count: 800 },
     { id: 'rose', label: 'Rose', members: ['Rose'], accord: 'rose', file: 'f/rose.json', count: 900 },
   ],
 };
@@ -174,6 +177,27 @@ describe('URL state', () => {
     const all = readNotesParams(new URLSearchParams('family=rose&only=Rose&only=Bogus'), data);
     expect(all.members).toBeNull();
   });
+});
+
+describe('members without a file of their own', () => {
+  const oud = data.familyById.get('oud')!;
+  it('are left out of the pickable members', () => {
+    expect(availableMembers(data, oud)).toEqual(['Oud', 'Agarwood (Oud)', 'Cambodian Oud', 'Indian Oud']);
+  });
+  it('count as "all" when every pickable member is on, and are dropped from a narrowed URL', () => {
+    const all = readNotesParams(new URLSearchParams('family=oud&only=Oud&only=Agarwood+(Oud)&only=Cambodian+Oud&only=Indian+Oud'), data);
+    expect(all.members).toBeNull();
+    const some = readNotesParams(new URLSearchParams('family=oud&only=Indonesian+Oud&only=Indian+Oud'), data);
+    expect(some.members).toEqual(['Indian Oud']);
+    expect(readNotesParams(new URLSearchParams('family=oud&only=Indonesian+Oud'), data).members).toBeNull();
+  });
+});
+
+describe('noteAccordLabel', () => {
+  const note = (name: string) => data.noteByName.get(name)!;
+  it("uses the family's accord for a variant", () => expect(noteAccordLabel(data, note('Cambodian Oud'))).toBe('oud'));
+  it('uses the note itself when it names the accord', () => expect(noteAccordLabel(data, note('Rose'))).toBe('rose'));
+  it('falls back to the note name without a family', () => expect(noteAccordLabel(data, note('Vanilla'))).toBe('vanilla'));
 });
 
 describe('filesFor', () => {

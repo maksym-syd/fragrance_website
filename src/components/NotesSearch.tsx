@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { FamilyRef, NoteRow } from '../lib/notes-format';
 import {
+  availableMembers,
   C,
   filesFor,
   filterRows,
@@ -11,6 +12,7 @@ import {
   loadNotesIndex,
   MIN_VOTE_OPTIONS,
   narrowToMembers,
+  noteAccordLabel,
   peekNoteFile,
   peekNotesIndex,
   POSITION_LABEL,
@@ -33,6 +35,8 @@ import { Empty } from './ui';
 // Everything shown here comes from a scraped dataset: it is only ever rendered as React text.
 
 const PAGE = 50;
+/** Families with more variants than this start collapsed (Rose has 36), so phones see results. */
+const CHIP_LIMIT = 12;
 const LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/';
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -97,14 +101,15 @@ export function NotesExplorer({ data }: { data: NotesData }) {
   const files = filesFor(data, selection, members);
   const loaded = useFiles(files);
 
-  const rows = useMemo(() => {
-    if (loaded.status !== 'ready') return [];
+  const { pool, rows } = useMemo(() => {
+    if (loaded.status !== 'ready') return { pool: 0, rows: [] };
     const [first = [], ...rest] = loaded.rows;
     const base = family && members ? narrowToMembers(first, rest, members) : first;
-    return sortRows(filterRows(base, filters), filters.sort);
+    return { pool: base.length, rows: sortRows(filterRows(base, filters), filters.sort) };
   }, [loaded, family, members, filters]);
 
-  const accord = family?.accord ?? null;
+  // Note files carry the note's own accord, else its family's; family files the family's.
+  const accord = family ? family.accord : note ? noteAccordLabel(data, note) : null;
 
   return (
     <div className="notes stack">
@@ -135,8 +140,9 @@ export function NotesExplorer({ data }: { data: NotesData }) {
       {family && (
         <MemberChips
           family={family}
+          available={availableMembers(data, family)}
           on={members}
-          onChange={(next) => update({ members: next && next.length < family.members.length ? next : null })}
+          onChange={(next) => update({ members: next })}
         />
       )}
       {note && note.families.length > 0 && (
@@ -171,7 +177,7 @@ export function NotesExplorer({ data }: { data: NotesData }) {
       ) : loaded.status === 'loading' ? (
         <ResultsSkeleton />
       ) : (
-        <Results key={`${files.join('|')}|${JSON.stringify(filters)}`} rows={rows} accord={accord} showMatched={!!family} />
+        <Results key={`${files.join('|')}|${JSON.stringify(filters)}`} rows={rows} pool={pool} accord={accord} showMatched={!!family} />
       )}
 
       <Attribution data={data} />
@@ -240,16 +246,41 @@ export function SuggestionLabel({ s }: { s: Suggestion }) {
   );
 }
 
-function MemberChips({ family, on, onChange }: { family: FamilyRef; on: string[] | null; onChange: (next: string[] | null) => void }) {
-  const active = new Set(on ?? family.members);
+function MemberChips({
+  family, available, on, onChange,
+}: { family: FamilyRef; available: string[]; on: string[] | null; onChange: (next: string[] | null) => void }) {
   const all = on === null;
+  const active = new Set(on ?? family.members);
+  const pickable = new Set(available);
+  const missing = family.members.length - available.length;
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = family.members.length > CHIP_LIMIT;
+  // Collapsed: the most common variants, plus any switched-on one further down so it stays visible.
+  const shown = !collapsible || expanded ? family.members : family.members.filter((m, i) => i < CHIP_LIMIT - 2 || (!all && active.has(m)));
+  const hidden = family.members.length - shown.length;
   return (
     <fieldset className="notes-members">
       <legend className="label">
-        Variants in {family.label} · {all ? 'all' : `${active.size} of ${family.members.length}`}
+        Variants in {family.label} · {all ? `all ${family.members.length}` : `${active.size} of ${family.members.length}`}
       </legend>
       <div className="tags">
-        {family.members.map((m) => {
+        {shown.map((m) => {
+          if (!pickable.has(m)) {
+            // No file of its own: its perfumes are in the whole family, but it can't be picked alone.
+            return (
+              <button
+                key={m}
+                type="button"
+                className={`tag tag-btn is-unavailable ${all ? 'is-on' : ''}`}
+                aria-disabled="true"
+                aria-pressed={all}
+                title="Too few rated perfumes to list on its own"
+              >
+                {m}
+                <span className="sr-only"> (too few rated perfumes to list on its own)</span>
+              </button>
+            );
+          }
           const isOn = active.has(m);
           return (
             <button
@@ -258,21 +289,34 @@ function MemberChips({ family, on, onChange }: { family: FamilyRef; on: string[]
               className={`tag tag-btn ${isOn ? 'is-on' : ''}`}
               aria-pressed={isOn}
               onClick={() => {
-                const next = family.members.filter((x) => (x === m ? !isOn : active.has(x)));
+                const next = available.filter((x) => (x === m ? !isOn : active.has(x)));
                 // Switching the last one off would show nothing: show only that one instead.
-                onChange(next.length ? next : [m]);
+                if (next.length === 0) onChange([m]);
+                // Every pickable variant on again is the whole family.
+                else onChange(next.length < available.length ? next : null);
               }}
             >
               {m}
             </button>
           );
         })}
+        {collapsible && (
+          <button type="button" className="btn-link small" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}>
+            {expanded ? 'Fewer' : `+${hidden} more`}
+          </button>
+        )}
         {!all && (
           <button type="button" className="btn-link small" onClick={() => onChange(null)}>
             All variants
           </button>
         )}
       </div>
+      {missing > 0 && (expanded || !collapsible || shown.some((m) => !pickable.has(m))) && (
+        <p className="fine muted">
+          Dimmed {missing === 1 ? 'variant has' : 'variants have'} too few rated perfumes to list on {missing === 1 ? 'its' : 'their'} own,
+          but {missing === 1 ? 'it counts' : 'they count'} in the whole family.
+        </p>
+      )}
     </fieldset>
   );
 }
@@ -330,19 +374,22 @@ function Filters({
   );
 }
 
-function Results({ rows, accord, showMatched }: { rows: NoteRow[]; accord: string | null; showMatched: boolean }) {
+function Results({ rows, pool, accord, showMatched }: { rows: NoteRow[]; pool: number; accord: string | null; showMatched: boolean }) {
   const [shown, setShown] = useState(PAGE);
   if (rows.length === 0) {
     return (
       <Empty title="No perfumes match">
-        <p>Try fewer votes, another season or position, or switch more variants on.</p>
+        <p>None of the top {pool.toLocaleString()} by prominence pass these filters. Try fewer votes, another season or position, or switch more variants on.</p>
       </Empty>
     );
   }
   return (
     <div className="stack-sm">
       <p className="small muted" role="status">
-        {rows.length.toLocaleString()} {rows.length === 1 ? 'perfume' : 'perfumes'}
+        {rows.length === pool
+          ? `Top ${pool.toLocaleString()} by prominence`
+          : `${rows.length.toLocaleString()} of the top ${pool.toLocaleString()} by prominence match your filters`}
+        . Filters and sorting apply within these.
       </p>
       <ol className="notes-list">
         {rows.slice(0, shown).map((r, i) => (
