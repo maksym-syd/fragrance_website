@@ -1,4 +1,5 @@
-// Renders the Notes tab to HTML (no DOM needed) against the fixture files in public/notes/.
+// Renders the Notes tab to HTML (no DOM needed) against the hand-made fixture in
+// src/lib/__fixtures__/notes/ (invented perfumes; public/notes/ ships only real data).
 // The room route needs a signed-in Supabase session, so this is how the tab is checked offline.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,19 +7,19 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { NotesIndex } from '../lib/notes-format';
-import { loadNoteFile, loadNotesIndex, prepareIndex, resetNotes, searchNotes, type NotesData } from '../lib/notes';
+import { loadNoteFile, prepareIndex, resetNotes, searchNotes, type NotesData } from '../lib/notes';
 import NotesSearch, { NotesExplorer, ResultRow, SuggestionLabel } from './NotesSearch';
 
-const PUBLIC = join(__dirname, '../../public/notes');
+const FIXTURE = join(__dirname, '../lib/__fixtures__/notes');
 const diskFetch = ((url: string) => {
-  const file = join(PUBLIC, url.replace(/^\/notes\//, ''));
+  const file = join(FIXTURE, url.replace(/^\/notes\//, ''));
   return Promise.resolve(new Response(readFileSync(file, 'utf8'), { status: 200 }));
 }) as typeof fetch;
 
 let data: NotesData;
-beforeEach(async () => {
+beforeEach(() => {
   resetNotes();
-  data = await loadNotesIndex(diskFetch);
+  data = prepareIndex(JSON.parse(readFileSync(join(FIXTURE, 'index-fixture.json'), 'utf8')) as NotesIndex);
 });
 
 async function render(search: string, { prime = true } = {}) {
@@ -133,7 +134,7 @@ describe('NotesSearch', () => {
   });
 
   it('drops a non-https source link', () => {
-    const raw = JSON.parse(readFileSync(join(PUBLIC, 'index-fixture.json'), 'utf8')) as NotesIndex;
+    const raw = JSON.parse(readFileSync(join(FIXTURE, 'index-fixture.json'), 'utf8')) as NotesIndex;
     raw.source.url = 'javascript:alert(1)';
     const html = renderToStaticMarkup(
       <StaticRouter location="/r/ABC/notes">

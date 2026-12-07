@@ -244,6 +244,16 @@ To rebuild it, download the CSV (kept out of git) and run `npm run build-catalog
 - **Attribution:** data from [Parfumo](https://www.parfumo.com/), scraped and published on [Kaggle](https://www.kaggle.com/datasets/olgagmiufana1/parfumo-fragrance-dataset) by Olga G., curated by Nicolas Foss for [TidyTuesday 2024-12-10](https://github.com/rfordatascience/tidytuesday/tree/main/data/2024/2024-12-10). The add form credits Parfumo and TidyTuesday.
 - **Licence:** the TidyTuesday repository is CC0 1.0, but its page for this dataset states no licence for the data itself, and CC0 can only waive rights the repository's authors hold. It doesn't grant anything over Parfumo's content. Check Parfumo's terms and the Kaggle dataset's licence before relying on this data for anything beyond a private friend group.
 
+## Note index
+
+The Notes search reads static files in `public/notes/`: `index-<hash>.json` lists every note (spelled exactly as on Fragrantica) and every note family, and each note or family has its own file of perfumes ranked by how prominent that note is (community-voted weight, then votes). The format is in `src/lib/notes-format.ts`.
+
+To rebuild, download `perfumes.csv` from the [Fragrantica Perfumes Kaggle dataset](https://www.kaggle.com/datasets/ledecanteur/fragrantica-perfumes) (kept out of git) and run `npm run build-notes -- /path/to/perfumes.csv`. Same CSV, same bytes.
+
+- **What's in it:** perfumes with at least 20 votes and at least one voted note. Each file is **not** the complete list: a note file holds the top 150 perfumes for that note and a family file the top 400, ranked by the note's weight, then by votes. Filters in the UI run on those rows. The caps are `DEFAULTS` in `scripts/lib/fragrantica.ts`.
+- **Families** group spellings and varieties (Oud = Agarwood (Oud), Oud, Agarwood, Cambodian Oud, ...) without renaming anything. Review them in `docs/notes-families.md` and correct them in the tables at the top of the families section of `scripts/lib/fragrantica.ts`.
+- **Licence:** these data files are CC BY-NC-SA 4.0 (see `public/notes/LICENSE.md`), unlike the MIT app code.
+
 ## Security notes
 - The anon key is public by design. RLS is what protects the data, and every table has it enabled with no access for signed-out users.
 - With code joining **on**, the room code works like a password: anyone with an account who has the code can join. A code has about a billion possible values, so guessing one is impractical, but don't post it publicly. With code joining **off**, the invite list is the only way in, and a leaked link is useless to anyone whose email isn't on it.
@@ -263,6 +273,7 @@ scripts/backup.ts                 read-only full JSON backup of all tables + aud
 scripts/backup.launchd.plist.example  weekly backup on this Mac (see Scheduled backups)
 scripts/restore.ts                insert-only restore of one room from audit_log or a backup (logic in scripts/lib/restore.ts)
 scripts/build-catalog.ts          Parfumo CSV -> public/catalog/
+scripts/build-notes.ts            Fragrantica CSV -> public/notes/ + docs/notes-families.md (logic in scripts/lib/fragrantica.ts)
 scripts/backfill-details.ts       plan, then apply, fragrance details (logic in scripts/lib/)
 src/lib/overlap.ts                pure scoring math (+ overlap.test.ts)
 src/lib/taste.ts                  baselines, lift, Your nose, table readings, You vs friend grid (+ taste.test.ts)

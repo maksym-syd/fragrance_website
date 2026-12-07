@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NoteRow, NotesIndex } from './notes-format';
+import { NOTES_INDEX } from './notes-manifest';
 import {
   C,
   DEFAULT_FILTERS,
@@ -228,7 +229,7 @@ describe('loading', () => {
     const [a, b] = await Promise.all([loadNotesIndex(fetcher as typeof fetch), loadNotesIndex(fetcher as typeof fetch)]);
     expect(a).toBe(b);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(fetcher).toHaveBeenCalledWith('/notes/index-fixture.json');
+    expect(fetcher).toHaveBeenCalledWith(`/notes/${NOTES_INDEX}`);
     expect(peekNotesIndex()).toBe(a);
   });
 
