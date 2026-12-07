@@ -313,6 +313,13 @@ describe('buildPlan', () => {
     expect(by('4').after).toEqual(by('4').before);
   });
 
+  it('matches a bottle saved under a catalog name that has since been corrected', () => {
+    const renamed = source({ name: '24, Faubourg', brand: 'Hermès', concentration: 'EDP', top: ['peach'], aliases: [', Faubourg'] });
+    const [r] = buildPlan([{ id: 'x', name: ', Faubourg', house: 'Hermès', concentration: 'EDP', notes: [] }], [renamed], 't').rows;
+    expect(r.section).toBe('auto');
+    expect(r.after).toMatchObject({ name: ', Faubourg', notes_top: ['peach'] });
+  });
+
   it('does not overwrite details a member already filled in', () => {
     const [r] = buildPlan([{ ...rows[0], perfumers: ['Mine'], notes_top: ['pear'], release_year: 2000 }], SOURCES, 't').rows;
     expect(r.after).toMatchObject({ perfumers: ['Mine'], notes_top: ['pear'], notes_heart: [], release_year: 2000 });

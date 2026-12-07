@@ -1,6 +1,6 @@
 // Pure helpers between the form, the catalog and stored rows.
 import { fold, looseKey, splitNotes } from './reference';
-import { matchExact, type Catalog, type CatalogEntry } from './catalog';
+import { entryKeys, matchExact, type Catalog, type CatalogEntry } from './catalog';
 import { normalizeNote } from './overlap';
 import type { Concentration, Fragrance, FragrancePatch, NewFragrance } from './types';
 
@@ -182,7 +182,7 @@ export function nameOptions(query: string, room: Fragrance[], entries: CatalogEn
     .map((fragrance): NameOption => ({ kind: 'room', fragrance }));
   const taken = new Set(room.map((f) => looseKey(f.name, f.house)));
   const rest = entries
-    .filter((e) => !taken.has(looseKey(e.name, e.brand)))
+    .filter((e) => !entryKeys(e).some((k) => taken.has(k)))
     .map((entry): NameOption => ({ kind: 'catalog', entry }));
   return [...inRoom, ...rest].slice(0, limit);
 }
