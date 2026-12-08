@@ -243,6 +243,7 @@ To rebuild, download both CSVs (kept out of git) and run `npm run build-catalog 
 
 - **Linking:** each Parfumo entry gets its Fragrantica id (`fid`) when the match is safe: exact name, then normalised names (line prefixes, word order, house words), then fuzzy matches, which ship only when both years agree within a year. About 70% of entries are linked, 92% of the 1,000 most popular. Matching is in `scripts/lib/link.ts`, house aliases are the reviewed `HOUSE_LINKS` there. Held, ambiguous and shipped fuzzy links are listed in `docs/fragrantica-links.md`; fix any of them in `scripts/data/fragrantica-overrides.json`.
 - **Accords:** bottles store accords in the Parfumo vocabulary, so Fragrantica accords are mapped (`src/lib/accord-map.ts`, reviewed in `docs/accord-mapping.md`); some, like musky and boozy, have no counterpart and are dropped. The table keeps Fragrantica's own accords and note names.
+- **Note names:** for the same reason (the room's "By note" overlap compares saved note names), bottles added from Fragrantica store Parfumo's spelling where it is clearly the same note: "agarwood (oud)" → "oud", "lily-of-the-valley" → "lily of the valley", "olibanum" → "frankincense" (`src/lib/note-map.ts`, reviewed in `docs/note-mapping.md`). Anything without a confident equivalent keeps Fragrantica's name. Fragrantica-only catalog entries with no exact Parfumo match drop from 13.1% of note uses to 3.4%.
 
 - **What's in it:** every fragrance row with at least a rating, accord, note or perfumer. After shaves, hair and body products, solids and the like are excluded. Bare name-only rows are dropped because they can't fill anything in. Rating count isn't a threshold, because the source has no count for many of the most famous bottles (Aventus, Sauvage).
 - **Limits:** it stops at 2024, and 961 of its 1,452 brands are cut off at exactly 20 rows, so a house being present doesn't mean its bottles are (Lattafa stops before Khamrah). Some houses are missing altogether, and many bottles have accords but no pyramid. Suggestions therefore also draw on what's in the room, and free text always works.
@@ -276,7 +277,7 @@ scripts/verify-rls.ts             live RLS check
 scripts/backup.ts                 read-only full JSON backup of all tables + audit_log (logic in scripts/lib/backup.ts)
 scripts/backup.launchd.plist.example  weekly backup on this Mac (see Scheduled backups)
 scripts/restore.ts                insert-only restore of one room from audit_log or a backup (logic in scripts/lib/restore.ts)
-scripts/build-catalog.ts          Parfumo + Fragrantica CSVs -> public/catalog/ + docs/fragrantica-links.md, docs/accord-mapping.md (logic in scripts/lib/)
+scripts/build-catalog.ts          Parfumo + Fragrantica CSVs -> public/catalog/ + docs/fragrantica-links.md, docs/accord-mapping.md, docs/note-mapping.md (logic in scripts/lib/)
 scripts/families-doc.ts           built table -> docs/notes-families.md (rules in src/lib/families.ts)
 scripts/backfill-details.ts       plan, then apply, fragrance details (logic in scripts/lib/)
 src/lib/overlap.ts                pure scoring math (+ overlap.test.ts)

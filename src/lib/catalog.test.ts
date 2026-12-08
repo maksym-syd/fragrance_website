@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeCatalog, type SourceRow } from '../../scripts/lib/parfumo';
 import { CATALOG_FILE } from './catalog-manifest';
+import { NOTE_MAP } from './note-map';
 import {
   buildCatalog, decodeCatalog, indexByKey, loadCatalog, matchExact, resetCatalog, searchCatalog, suggestTerms,
   type CatalogEntry, type CatalogFile,
@@ -233,6 +234,16 @@ describe('the shipped catalog file', () => {
     const parfumo = new Set(real.entries.filter((e) => e.source === 'parfumo').flatMap((e) => e.accords));
     expect(only.flatMap((e) => e.accords).filter((a) => !parfumo.has(a))).toEqual([]);
     expect(first('lost cherry')).toMatchObject({ name: 'Lost Cherry', brand: 'Tom Ford', source: 'fragrantica' });
+  });
+
+  it('maps Fragrantica note names only onto names Parfumo entries use (note-map.ts)', () => {
+    const notes = (e: (typeof real.entries)[number]) => [...e.top, ...e.heart, ...e.base, ...(e.flat ?? [])];
+    const parfumo = new Set(real.entries.filter((e) => e.source === 'parfumo').flatMap(notes));
+    expect(Object.values(NOTE_MAP).filter((n) => !parfumo.has(n))).toEqual([]);
+    expect(Object.keys(NOTE_MAP).filter((n) => parfumo.has(n))).toEqual([]);
+    const stored = new Set(real.entries.filter((e) => e.source === 'fragrantica').flatMap(notes));
+    expect(['oud', 'lily of the valley', 'blackcurrant', 'frankincense'].every((n) => stored.has(n))).toBe(true);
+    expect(['agarwood (oud)', 'lily-of-the-valley', 'black currant', 'olibanum'].some((n) => stored.has(n))).toBe(false);
   });
 
   it('finds real bottles the way people type them', () => {

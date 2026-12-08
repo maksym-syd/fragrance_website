@@ -13,8 +13,8 @@ Because they contain CC BY-NC-SA 4.0 data, **these data files are under CC BY-NC
 (attribution, non-commercial, share-alike). Changes made: perfumes with fewer than
 20 votes (table) or 100 votes (Fragrantica-only catalog entries) or no
 voted notes were removed; fields were selected, re-encoded as integers and dictionaries,
-rounded (shares and accord strengths to steps of 5), and Fragrantica accords were mapped to the
-catalog's accord names for catalog entries (docs/accord-mapping.md). Built by
+rounded (shares and accord strengths to steps of 5), and Fragrantica accords and note names were
+mapped to the catalog's names for catalog entries (docs/accord-mapping.md, docs/note-mapping.md). Built by
 `scripts/build-catalog.ts`.
 
 The application code of this repository is under the MIT license (see `/LICENSE`). These data

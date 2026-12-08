@@ -14,7 +14,7 @@ import {
   type Profiles,
   type ProfileTable,
 } from './fragrantica-format';
-import { normalizeNote } from './overlap';
+import { toParfumoNotes } from './note-map';
 import { PROFILE_FILES } from './profiles-manifest';
 import { canonicalHouse, looseKey } from './reference';
 import type { Concentration, Fragrance } from './types';
@@ -233,15 +233,16 @@ export function splitConcentration(name: string): { name: string; concentration:
 /**
  * A table row as a catalog-shaped entry, so any search hit or "smells like" link can be added
  * as a bottle even when the catalog doesn't carry it. Notes are lowercased like the catalog's and
- * the DB's; accords are mapped to the catalog's Parfumo vocabulary (accord-map.ts) so a bottle's
+ * the DB's and spelled the Parfumo catalog's way where there is a clear equivalent (note-map.ts);
+ * accords are mapped to the catalog's Parfumo vocabulary (accord-map.ts) so a bottle's
  * stored accords stay comparable. The original spellings and strengths stay in the table.
  */
 export function entryFromRow(t: ProfileTable, row: number): CatalogEntry {
   const { name, concentration } = splitConcentration(t.name[row]);
   const notesAt = (pos: number) => {
     const out: string[] = [];
-    for (let i = t.noteStart[row]; i < t.noteStart[row + 1]; i++) if (t.notePos[i] === pos) out.push(normalizeNote(t.notes[t.noteId[i]]));
-    return out;
+    for (let i = t.noteStart[row]; i < t.noteStart[row + 1]; i++) if (t.notePos[i] === pos) out.push(t.notes[t.noteId[i]]);
+    return toParfumoNotes(out);
   };
   const fragranticaAccords: string[] = [];
   for (let i = t.accStart[row]; i < t.accStart[row + 1]; i++) fragranticaAccords.push(t.accords[t.accId[i]]);

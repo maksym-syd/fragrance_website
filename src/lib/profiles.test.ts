@@ -151,6 +151,12 @@ describe('entryForFid / entryFromRow', () => {
     expect(entryForFid(catalog, 1, profiles)).toBeNull();
     expect(entryFromRow(t, profiles.byId.get(900037)!).flat).toEqual(['cambodian oud']);
   });
+
+  it('stores note names the Parfumo way where they clearly match (note-map.ts)', () => {
+    const e = entryFromRow(t, profiles.byId.get(900012)!);
+    expect(e.base).toEqual(['bergamot', 'oud', 'vanilla']);
+    expect(e.heart).toEqual(['cambodian oud']);
+  });
 });
 
 describe('loadProfiles', () => {
