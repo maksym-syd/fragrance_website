@@ -112,8 +112,13 @@ th .member-link { display: block; overflow: hidden; text-overflow: ellipsis; }
 .wear-time { flex: none; }
 .wear-remove { flex: none; }
 .wear-history > h3 { margin-top: 8px; }
-.wear-day { display: grid; gap: 6px; }
-.wear-day-label { font-weight: 600; color: var(--ink-2); }
+.wear-day { display: grid; gap: 4px; }
+.wear-day-label { margin: 0; font-weight: 600; color: var(--ink-2); }
+/* Wider screens: the day sits to the left of its wears, like a diary margin. */
+@media (min-width: 640px) {
+  .wear-day { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .wear-day-label { padding-top: 12px; }
+}
 
 /* Top tiers */
 .profile-tiers { display: grid; gap: 10px; }

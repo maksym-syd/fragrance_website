@@ -27,7 +27,7 @@ import { bottleFid } from './WantToggle';
 import YourNose from './YourNose';
 
 /** How many earlier wears show before "Show more", and how many each click adds. */
-const HISTORY_STEP = 10;
+const HISTORY_STEP = 6;
 
 /**
  * A member's profile: who they are, what they're wearing, what they own, what they love and what
@@ -251,7 +251,7 @@ function ProfileEditor({
             setQuery('');
           }}
           onEnter={(e) => e.preventDefault()}
-          placeholder={signature ? 'Pick another: search the room or Fragrantica' : 'Search the room or Fragrantica'}
+          placeholder={signature ? 'Pick another perfume' : 'Search room bottles and Fragrantica'}
           maxLength={80}
         />
       </div>
