@@ -19,8 +19,17 @@ export interface SimilarHit {
  * add a little on top; accords describe the overall smell and weigh as much as families.
  */
 export const WEIGHTS = { note: 0.5, family: 1, accord: 1 };
-/** "similar notes" hits need at least this score… */
-export const MIN_SCORE = 0.35;
+/**
+ * "similar notes" hits need at least this score… On the real table the 300th-best match of a
+ * popular perfume scores about 0.6–0.67, so a lower floor never bound; this one drops the
+ * weakest when filters thin the list out.
+ */
+export const MIN_SCORE = 0.6;
+/**
+ * Among "similar notes" hits, a perfume with 10× the votes ranks as if it scored this much
+ * higher, so a known 0.80 match edges out an obscure 0.84 one. The shown % stays the raw score.
+ */
+export const KNOWN_BONUS = 0.02;
 /** …and at most this many are kept (community links come on top). */
 export const MAX_NOTES_HITS = 300;
 
@@ -112,7 +121,8 @@ export function communityLinks(t: ProfileTable, row: number): Map<number, { up: 
 
 /**
  * Perfumes that smell like `row`: community links first (most up votes, then score), then the
- * closest by notes and accords (score >= MIN_SCORE, at most MAX_NOTES_HITS). Never the row itself.
+ * closest by notes and accords (score >= MIN_SCORE, at most MAX_NOTES_HITS, ranked by score with
+ * a small KNOWN_BONUS for well-voted perfumes). Never the row itself.
  */
 export function similarTo(t: ProfileTable, row: number, opts: { minScore?: number; max?: number } = {}): SimilarHit[] {
   const minScore = opts.minScore ?? MIN_SCORE;
@@ -126,6 +136,7 @@ export function similarTo(t: ProfileTable, row: number, opts: { minScore?: numbe
     if (r === row || links.has(r) || scores[r] < minScore) continue;
     notes.push({ row: r, source: 'notes', up: 0, down: 0, score: scores[r] });
   }
-  notes.sort((a, b) => b.score - a.score || t.votes[b.row] - t.votes[a.row] || t.id[a.row] - t.id[b.row]);
+  const rankOf = (h: SimilarHit) => h.score + KNOWN_BONUS * Math.log10(Math.max(1, t.votes[h.row]));
+  notes.sort((a, b) => rankOf(b) - rankOf(a) || t.votes[b.row] - t.votes[a.row] || t.id[a.row] - t.id[b.row]);
   return [...community, ...notes.slice(0, max)];
 }

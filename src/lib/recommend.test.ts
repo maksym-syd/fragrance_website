@@ -75,7 +75,8 @@ describe('recommend', () => {
     expect(whyText(top, { kind: 'member', memberId: 'ken' }, (id) => names[id], 'ana')).toMatch(/which Ken ranks high$/);
     expect(whyText({ ...top, likedBy: 'all' }, { kind: 'group' }, (id) => names[id], 'ana')).toMatch(/which you all rank high$/);
     expect(whyText({ ...top, likedBy: ['ana', 'ken'] }, { kind: 'group' }, (id) => names[id], 'ana')).toMatch(/which you and Ken rank high$/);
-    expect(whyText({ ...top, why: [] }, { kind: 'group' }, (id) => names[id], 'ana')).toBe('A well-rated pick close to what you rank high');
+    expect(whyText({ ...top, why: [], caution: [] }, { kind: 'group' }, (id) => names[id], 'ana')).toBe('Well rated, with nothing anyone here strongly dislikes');
+    expect(whyText({ ...top, why: [] }, { kind: 'member', memberId: 'ana' }, (id) => names[id], 'ana')).toBe('A well-rated pick close to what you rank high');
   });
 
   it('never lists two rows of the same perfume, nor other concentrations of a room bottle', () => {

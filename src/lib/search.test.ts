@@ -4,7 +4,7 @@ import { familiesForTable } from './families';
 import type { ProfileCompositionFile, ProfileCoreFile } from './fragrantica-format';
 import { decodeProfiles } from './profiles';
 import {
-  EMPTY_STATE, effectiveSort, searchTable, leanOf, orderFor, parseNoteCond, readSearchParams, roomMarks, runSearch, searchFromNotesParams,
+  AVERAGE_PRIOR, EMPTY_STATE, effectiveSort, searchTable, leanOf, orderFor, parseNoteCond, readSearchParams, roomMarks, runSearch, searchFromNotesParams,
   suggestNames, suggestPicks, walkOrder, weightsFor, writeSearchParams, type SearchState,
 } from './search';
 
@@ -87,10 +87,17 @@ describe('URL state', () => {
 
 describe('sorting', () => {
   it.each(['votes', 'rating', 'year', 'longevity', 'sillage', 'value', 'popularity', 'winter', 'day'] as const)('%s in both directions', (field) => {
+    const shrink = (col: Uint16Array, n: (r: number) => number) => {
+      const present = all.filter((r) => col[r]);
+      const mean = present.reduce((a, r) => a + col[r], 0) / present.length;
+      return (r: number) => (col[r] ? (col[r] * n(r) + mean * AVERAGE_PRIOR) / (n(r) + AVERAGE_PRIOR) : NaN);
+    };
+    const voters = (r: number) => t.people[r] || t.votes[r];
     const key = (r: number) => {
       const v = {
-        votes: t.votes[r], rating: t.rating[r] || NaN, year: t.year[r] || NaN, longevity: t.longevity[r] || NaN, sillage: t.sillage[r] || NaN,
-        value: t.priceValue[r] || NaN, popularity: t.have[r] + t.had[r] + t.want[r] || NaN,
+        votes: t.votes[r], rating: shrink(t.rating, (x) => t.votes[x])(r), year: t.year[r] || NaN,
+        longevity: shrink(t.longevity, voters)(r), sillage: shrink(t.sillage, voters)(r), value: shrink(t.priceValue, voters)(r),
+        popularity: t.have[r] + t.had[r] + t.want[r] || NaN,
         winter: t.seasons[r * 4] + t.seasons[r * 4 + 1] + t.seasons[r * 4 + 2] + t.seasons[r * 4 + 3] ? t.seasons[r * 4] : NaN,
         day: t.day[r] >= 0 ? t.day[r] : NaN,
       }[field];
@@ -101,6 +108,23 @@ describe('sorting', () => {
       expect(res.rows).toHaveLength(t.size);
       expect(new Set(res.rows).size).toBe(t.size);
       expectOrdered(res.rows, key, dir);
+    }
+  });
+
+  it('counts few-vote averages toward the mean when sorting, not when filtering', () => {
+    // Synthetic: the same 4.9 average from 1 voter and from 10,000 voters.
+    const a = profiles.byId.get(900004)!;
+    const b = profiles.byId.get(900009)!;
+    const saved = [t.rating[a], t.votes[a], t.rating[b], t.votes[b]];
+    try {
+      t.rating[a] = 490; t.votes[a] = 1; t.rating[b] = 480; t.votes[b] = 10000;
+      const table = { ...t };
+      const p2 = { table, byId: profiles.byId };
+      const rows = runSearch(table, p2.byId, q('sort=rating')).rows;
+      expect(rows.indexOf(b)).toBeLessThan(rows.indexOf(a));
+      expect(runSearch(table, p2.byId, q('r=4.85')).rows).toContain(a);
+    } finally {
+      [t.rating[a], t.votes[a], t.rating[b], t.votes[b]] = saved;
     }
   });
 

@@ -120,6 +120,12 @@ describe('bottle → row', () => {
     expect(rowForBottle(null, profiles, bottle('Rouge Mirage Intense', 'Casa Prueba'))).toBe(profiles.byId.get(900042));
   });
 
+  it('picks the flagship page when no concentration is given and the name has several', () => {
+    // "Amber Orbit" and "Amber Orbit Eau de Parfum": the bare name means the flagship page.
+    expect(rowForBottle(null, profiles, bottle('Amber Orbit', 'Atelier Fixture'))).toBe(profiles.byId.get(900002));
+    expect(rowForBottle(null, profiles, bottle('Amber Orbit', 'Atelier Fixture', { concentration: 'EDP' }))).toBe(profiles.byId.get(900041));
+  });
+
   it('is null for unknown or unlinked bottles', () => {
     expect(rowForBottle(catalog, profiles, bottle('Nope', 'Casa Prueba'))).toBeNull();
     expect(rowForBottle(catalog, profiles, bottle('Plain Water', 'Casa Prueba'))).toBeNull();

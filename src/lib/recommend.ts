@@ -25,6 +25,12 @@ const PRIOR_RATING = 3.9;
 const PRIOR_VOTES = 300;
 /** How much rating moves the score, per star above the prior. */
 export const QUALITY = 0.35;
+/**
+ * Ratings count up to this many stars (after shrinking); above it, taste decides. Real-data check
+ * (2026-12-08): with clashing tastes the group list was ordered by rating alone, topped by a
+ * joke page (4.90 from 4,503 votes, the only one >= 4.8 with 1,000+ votes).
+ */
+export const QUALITY_CAP = 4.5;
 
 export type Audience = { kind: 'group' } | { kind: 'member'; memberId: string };
 
@@ -124,7 +130,7 @@ export function scoreAll(v: TagVectors, prefs: Preferences, exclude: Set<number>
       bad += w * prefs.dislike[tag];
       mass += w;
     }
-    out[r] = (like - PENALTY * bad) / (mass + SCORE_DAMP) + QUALITY * (shrunkRating(t.rating[r], t.votes[r]) - PRIOR_RATING);
+    out[r] = (like - PENALTY * bad) / (mass + SCORE_DAMP) + QUALITY * (Math.min(QUALITY_CAP, shrunkRating(t.rating[r], t.votes[r])) - PRIOR_RATING);
   }
   return out;
 }
@@ -197,7 +203,11 @@ const strength = (w: number) => (w >= 70 ? 'strong ' : w >= 40 ? '' : 'a touch o
 
 /** "Strong oud and saffron, which you all rank high". `nameOf` names members; `meId` reads as "you". */
 export function whyText(rec: Recommendation, audience: Audience, nameOf: (id: string) => string, meId: string): string {
-  if (rec.why.length === 0) return 'A well-rated pick close to what you rank high';
+  if (rec.why.length === 0) {
+    // No liked note carries it: it's here for its rating and for avoiding everyone's dislikes.
+    if (audience.kind === 'member') return 'A well-rated pick close to what you rank high';
+    return rec.caution.length ? 'Well rated; no shared favourite in it' : 'Well rated, with nothing anyone here strongly dislikes';
+  }
   const [a, b] = rec.why;
   const term = (x: Reason) => (x.kind === 'accord' ? `${x.label} accord` : x.label.toLowerCase());
   let what = `${strength(a.weight)}${term(a)}`;

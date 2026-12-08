@@ -303,6 +303,12 @@ export function rowForBottle(catalog: Catalog | null, p: Profiles, bottle: Bottl
   let rows = named;
   if (rows.length > 1 && bottle.concentration) rows = rows.filter((r) => splitConcentration(t.name[r]).concentration === bottle.concentration);
   if (rows.length > 1 && bottle.release_year) rows = rows.filter((r) => t.year[r] === bottle.release_year);
+  // No concentration typed, several pages ("Baccarat Rouge 540", "… Extrait de Parfum"): the page
+  // whose name carries no concentration is the flagship, which is what people mean by the bare name.
+  if (rows.length > 1 && !bottle.concentration) {
+    const flagship = rows.filter((r) => splitConcentration(t.name[r]).concentration === null);
+    if (flagship.length === 1) return flagship[0];
+  }
   return rows.length === 1 ? rows[0] : null;
 }
 

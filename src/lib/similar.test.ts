@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ProfileCompositionFile, ProfileCoreFile } from './fragrantica-format';
 import { decodeProfiles } from './profiles';
-import { communityLinks, MIN_SCORE, noteSimilarity, similarTo } from './similar';
+import { communityLinks, KNOWN_BONUS, MIN_SCORE, noteSimilarity, similarTo } from './similar';
 
 const read = <T,>(name: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), 'utf8')) as T;
 const core = read<ProfileCoreFile>('table-core-fixture.json');
@@ -53,14 +53,16 @@ describe('communityLinks', () => {
 });
 
 describe('similarTo', () => {
-  it('community first by up votes, then notes by score, no duplicates, never itself', () => {
+  it('community first by up votes, then notes by score (with a small bonus for well-voted), no duplicates, never itself', () => {
     const a = row(900004);
-    const hits = similarTo(t, a);
+    const hits = similarTo(t, a, { minScore: 0.35 });
     const firstNotes = hits.findIndex((h) => h.source === 'notes');
     expect(firstNotes).toBeGreaterThan(0);
-    expect(hits.slice(firstNotes).every((h) => h.source === 'notes' && h.score >= MIN_SCORE)).toBe(true);
+    expect(hits.slice(firstNotes).every((h) => h.source === 'notes' && h.score >= 0.35)).toBe(true);
+    expect(similarTo(t, a).every((h) => h.source === 'community' || h.score >= MIN_SCORE)).toBe(true);
     for (let i = 1; i < firstNotes; i++) expect(hits[i - 1].up).toBeGreaterThanOrEqual(hits[i].up);
-    for (let i = firstNotes + 1; i < hits.length; i++) expect(hits[i - 1].score).toBeGreaterThanOrEqual(hits[i].score);
+    const rank = (i: number) => hits[i].score + KNOWN_BONUS * Math.log10(t.votes[hits[i].row]);
+    for (let i = firstNotes + 1; i < hits.length; i++) expect(rank(i - 1)).toBeGreaterThanOrEqual(rank(i));
     expect(new Set(hits.map((h) => h.row)).size).toBe(hits.length);
     expect(hits.some((h) => h.row === a)).toBe(false);
   });

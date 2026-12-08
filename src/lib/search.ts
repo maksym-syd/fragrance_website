@@ -424,18 +424,42 @@ export function leanOf(t: ProfileTable, r: number): Gender | null {
 
 const nanIf0 = (v: number) => (v ? v : NaN);
 
+/**
+ * Sorting by an average (rating, longevity, sillage, value) counts it as if this many extra
+ * voters had given the table's mean: 4.9 from 20 voters no longer tops 4.5 from 5,000. Rows still
+ * show the raw average, and filters use it.
+ */
+export const AVERAGE_PRIOR = 50;
+
+/** Shrunk averages: (avg × n + mean × prior) / (n + prior); NaN where the average is missing. */
+function shrunk(t: ProfileTable, col: Uint16Array, count: (r: number) => number): Float64Array {
+  let sum = 0;
+  let n = 0;
+  for (let r = 0; r < t.size; r++) if (col[r]) (sum += col[r], n++);
+  const mean = n ? sum / n : 0;
+  const k = new Float64Array(t.size);
+  for (let r = 0; r < t.size; r++) {
+    const c = count(r);
+    k[r] = col[r] ? (col[r] * c + mean * AVERAGE_PRIOR) / (c + AVERAGE_PRIOR) : NaN;
+  }
+  return k;
+}
+
 function scalarKey(t: ProfileTable, field: ScalarSort): Float64Array {
+  // Longevity, sillage and value votes come from the "people" who voted on them; when the
+  // dataset didn't capture that count, the rating votes stand in.
+  const voters = (r: number) => t.people[r] || t.votes[r];
+  if (field === 'rating') return shrunk(t, t.rating, (r) => t.votes[r]);
+  if (field === 'longevity') return shrunk(t, t.longevity, voters);
+  if (field === 'sillage') return shrunk(t, t.sillage, voters);
+  if (field === 'value') return shrunk(t, t.priceValue, voters);
   const k = new Float64Array(t.size);
   const season = SEASON_ORDER.indexOf(field as Season);
   for (let r = 0; r < t.size; r++) {
     switch (field) {
       case 'popularity': k[r] = t.have[r] + t.had[r] + t.want[r] || NaN; break;
       case 'votes': k[r] = t.votes[r]; break;
-      case 'rating': k[r] = nanIf0(t.rating[r]); break;
       case 'year': k[r] = nanIf0(t.year[r]); break;
-      case 'longevity': k[r] = nanIf0(t.longevity[r]); break;
-      case 'sillage': k[r] = nanIf0(t.sillage[r]); break;
-      case 'value': k[r] = nanIf0(t.priceValue[r]); break;
       case 'day': k[r] = t.day[r] >= 0 ? t.day[r] : NaN; break;
       case 'name': break; // filled below
       default: {
