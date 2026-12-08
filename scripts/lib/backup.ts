@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Stable sort keys, so paging can't skip or repeat rows. Parents before children.
 // audit_log (migration 005) is included so deleted rows survive even if the log is pruned.
+// members is select('*'), so the profile columns from migration 008 (bio, signature_*) come along.
 export const BACKUP_TABLES: Record<string, string[]> = {
   rooms: ['id'],
   invites: ['room_id', 'email'],
@@ -15,15 +16,17 @@ export const BACKUP_TABLES: Record<string, string[]> = {
   fragrances: ['id'],
   rankings: ['member_id', 'fragrance_id'],
   wants: ['id'],
+  owned: ['id'],
+  wears: ['id'],
   audit_log: ['id'],
 };
 
 /**
- * Tables added by a migration that may not be applied yet (wants: 007). On a database without
- * one, the backup skips it with a note instead of failing, and manifest.json lists it under
- * `skipped`. Restore reads a missing table as empty.
+ * Tables added by a migration that may not be applied yet (wants: 007; owned, wears: 008). On a
+ * database without one, the backup skips it with a note instead of failing, and manifest.json
+ * lists it under `skipped`. Restore reads a missing table as empty.
  */
-export const OPTIONAL_TABLES = new Set(['wants']);
+export const OPTIONAL_TABLES = new Set(['wants', 'owned', 'wears']);
 
 /** PostgREST's "no such table" (PGRST205, from its schema cache) or Postgres's own (42P01). */
 export const isMissingTable = (error: { code?: string } | null | undefined) => error?.code === 'PGRST205' || error?.code === '42P01';

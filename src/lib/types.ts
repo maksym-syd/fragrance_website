@@ -1,4 +1,5 @@
 import type { Tier } from './overlap';
+import type { MemberProfileFields } from './profile';
 
 export type { Tier };
 export type Concentration = 'EDT' | 'EDP' | 'Parfum' | 'Extrait';
@@ -13,7 +14,8 @@ export interface Room {
   created_at: string;
 }
 
-export interface Member {
+/** Profile columns (bio, signature_*) come from migration 008; withProfile() fills them in for older rows. */
+export interface Member extends MemberProfileFields {
   id: string;
   room_id: string;
   user_id: string;
