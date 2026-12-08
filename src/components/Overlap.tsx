@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { RoomApi } from '../hooks/useRoom';
 import {
   allPairs,
@@ -23,6 +23,7 @@ import { memberBaselines } from '../lib/taste';
 import type { Fragrance, Member } from '../lib/types';
 import { Empty, SectionHead, TierLetter } from './ui';
 import AccordsSection from './AccordsSection';
+import ForYou from './ForYou';
 import FragRow from './FragRow';
 import TagTable from './TagTable';
 import VersusChart from './VersusChart';
@@ -53,7 +54,32 @@ const HEAT_BANDS = [
 ];
 const heatBand = (score: number) => HEAT_BANDS.find((b) => score >= b.from)!;
 
+/**
+ * Two views: "Compare" (how your rankings line up, from the room's own notes and accords) and
+ * "For you" (weighted taste, picks and blind spots from the Fragrantica table). The choice lives
+ * in the URL (?view=foryou) so it survives a reload and can be linked.
+ */
 export default function Overlap({ api, onOpen }: { api: RoomApi; onOpen: (id: string) => void }) {
+  const [params, setParams] = useSearchParams();
+  const forYou = params.get('view') === 'foryou';
+  const show = (next: boolean) => {
+    const p = new URLSearchParams(params);
+    if (next) p.set('view', 'foryou');
+    else p.delete('view');
+    setParams(p, { replace: true });
+  };
+  return (
+    <div className="stack-lg">
+      <div className="seg overlap-views" role="group" aria-label="Overlap view">
+        <button type="button" aria-pressed={!forYou} onClick={() => show(false)}>Compare</button>
+        <button type="button" aria-pressed={forYou} onClick={() => show(true)}>For you</button>
+      </div>
+      {forYou ? <ForYou api={api} /> : <Compare api={api} onOpen={onOpen} />}
+    </div>
+  );
+}
+
+function Compare({ api, onOpen }: { api: RoomApi; onOpen: (id: string) => void }) {
   const me = api.me!;
   // Me first, then everyone else in join order.
   const members = useMemo(() => [me, ...api.members.filter((m) => m.id !== me.id)], [api.members, me]);
