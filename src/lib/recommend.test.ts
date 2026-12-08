@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SYN_FAMILIES, syntheticShards } from './__fixtures__/synthetic-table';
 import type { ProfileCompositionFile, ProfileCoreFile } from './fragrantica-format';
-import type { NotesIndex } from './notes-format';
 import { indexRankings, type RankingLike, type Tier } from './overlap';
+import { familiesForTable } from './families';
 import { decodeProfiles } from './profiles';
 import {
   allTastes, blindSpots, excludedRows, MIN_RATING, MIN_VOTES, preferences, rankedRoomRows, recommend, scoreAll, shrunkRating, whyText,
@@ -13,7 +13,7 @@ import { findTag, PRESENT, tagVectors } from './taste-weighted';
 const read = <T,>(name: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), 'utf8')) as T;
 const profiles = decodeProfiles(read<ProfileCoreFile>('table-core-fixture.json'), read<ProfileCompositionFile>('table-composition-fixture.json'));
 const t = profiles.table;
-const v = tagVectors(t, read<NotesIndex>('notes/index-fixture.json').families);
+const v = tagVectors(t, familiesForTable(t).families);
 
 function room(ranks: Record<string, Partial<Record<Tier, number[]>>>) {
   const rankings: RankingLike[] = [];

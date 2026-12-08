@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { RoomApi } from '../hooks/useRoom';
-import { loadCatalog, type Catalog } from '../lib/catalog';
+import { useCatalog } from '../hooks/useCatalog';
+import { useProfiles } from '../hooks/useProfiles';
+import type { Catalog } from '../lib/catalog';
 import type { Profiles } from '../lib/fragrantica-format';
-import type { FamilyRef } from '../lib/notes-format';
-import { loadNotesIndex, peekNotesIndex } from '../lib/notes';
+import { familiesForTable, type Family } from '../lib/families';
 import { formatScore, indexRankings, SCALE_LEGEND, type RankIndex } from '../lib/overlap';
-import { loadProfiles, peekProfiles, rowForBottle } from '../lib/profiles';
-import { PROFILE_FILES } from '../lib/profiles-manifest';
+import { rowForBottle } from '../lib/profiles';
 import { allTastes, blindSpots, rankedRoomRows, recommend, whyText, type Audience, type Recommendation } from '../lib/recommend';
 import {
   coverage, familyVariants, MIN_PERSON, MIN_RESOLVED, tagVectors, tendencies, tendencyText, tierSignature,
@@ -16,40 +16,33 @@ import {
 import type { Member } from '../lib/types';
 import { SectionHead } from './ui';
 
-type Load =
-  | { status: 'loading' }
-  | { status: 'failed' }
-  | { status: 'ready'; profiles: Profiles; catalog: Catalog | null; families: FamilyRef[] };
-
 /**
  * "For you": taste and picks from the Fragrantica table's exact note weights. Loads the table
- * (and, best effort, the catalog and the note families) when the view opens.
+ * when the view opens; the catalog only sharpens bottle matching, so a failed catalog is fine.
+ * Note families come from the table itself (familiesForTable), like Search's.
  */
 export default function ForYou({ api }: { api: RoomApi }) {
-  const [load, setLoad] = useState<Load>(() => {
-    const p = peekProfiles();
-    return p ? { status: 'ready', profiles: p, catalog: null, families: peekNotesIndex()?.index.families ?? [] } : { status: 'loading' };
-  });
-  const [attempt, setAttempt] = useState(0);
+  const { profiles, status, retry } = useProfiles(true);
+  const { catalog, status: catalogStatus } = useCatalog();
 
-  useEffect(() => {
-    let live = true;
-    // The catalog and families only improve matching and grouping; the table is the one we need.
-    const catalog = loadCatalog().catch(() => null);
-    const families = loadNotesIndex().then((d) => d.index.families, () => [] as FamilyRef[]);
-    loadProfiles().then(
-      async (profiles) => {
-        const [c, f] = await Promise.all([catalog, families]);
-        if (live) setLoad({ status: 'ready', profiles, catalog: c, families: f });
-      },
-      () => live && setLoad({ status: 'failed' }),
+  if (status === 'missing') {
+    return (
+      <div className="nose-card">
+        <p className="muted">Weighted taste and picks are coming: they need the Fragrantica table, which isn’t published yet.</p>
+      </div>
     );
-    return () => {
-      live = false;
-    };
-  }, [attempt]);
-
-  if (load.status === 'loading') {
+  }
+  if (status === 'failed') {
+    return (
+      <div className="nose-card stack-sm">
+        <p>Weighted taste and picks need the Fragrantica table, which couldn’t be loaded.</p>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={retry}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (!profiles || catalogStatus === 'loading') {
     return (
       <div className="foryou stack-lg" aria-busy="true">
         <p className="muted small">Loading the Fragrantica table…</p>
@@ -58,29 +51,12 @@ export default function ForYou({ api }: { api: RoomApi }) {
       </div>
     );
   }
-  if (load.status === 'failed' && !PROFILE_FILES) {
-    return (
-      <div className="nose-card">
-        <p className="muted">Weighted taste and picks are coming: they need the Fragrantica table, which isn’t published yet.</p>
-      </div>
-    );
-  }
-  if (load.status === 'failed') {
-    return (
-      <div className="nose-card stack-sm">
-        <p>Weighted taste and picks need the Fragrantica table, which couldn’t be loaded.</p>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setLoad({ status: 'loading' }); setAttempt((n) => n + 1); }}>
-          Try again
-        </button>
-      </div>
-    );
-  }
-  return <ForYouView api={api} profiles={load.profiles} catalog={load.catalog} families={load.families} />;
+  return <ForYouView api={api} profiles={profiles} catalog={catalog} families={familiesForTable(profiles.table).families} />;
 }
 
 type ViewApi = Pick<RoomApi, 'me' | 'members' | 'fragrances' | 'rankings' | 'room'>;
 
-export function ForYouView({ api, profiles, catalog, families }: { api: ViewApi; profiles: Profiles; catalog: Catalog | null; families: FamilyRef[] }) {
+export function ForYouView({ api, profiles, catalog, families }: { api: ViewApi; profiles: Profiles; catalog: Catalog | null; families: Family[] }) {
   const me = api.me!;
   const members = useMemo(() => [me, ...api.members.filter((m) => m.id !== me.id)], [api.members, me]);
   const nameOf = (id: string) => (id === me.id ? 'You' : api.members.find((m) => m.id === id)?.display_name ?? '—');

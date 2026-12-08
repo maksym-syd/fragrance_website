@@ -1,7 +1,7 @@
 // A deterministic, made-up Fragrantica table of any size, in the on-disk shard format, for
 // performance tests and visual previews. Every name in it is invented.
 import type { ProfileCompositionFile, ProfileCoreFile } from '../fragrantica-format';
-import type { FamilyRef } from '../notes-format';
+import type { Family } from '../families';
 
 /** Small seeded PRNG (mulberry32), so the same size always gives the same table. */
 export function rng(seed: number) {
@@ -21,10 +21,10 @@ export const SYN_NOTES = [
   'Tonka Bean', 'Iris', 'Amber', 'Cedar', 'Pink Pepper', 'Lemon', 'Jasmine', 'Tobacco', 'Incense', 'Coffee',
 ];
 export const SYN_ACCORDS = ['woody', 'oud', 'rose', 'vanilla', 'citrus', 'leather', 'aquatic', 'sweet', 'fresh spicy', 'powdery', 'smoky', 'amber'];
-/** Families over SYN_NOTES, shaped like the notes index's. */
-export const SYN_FAMILIES: FamilyRef[] = [
-  { id: 'oud', label: 'Oud', members: ['Agarwood (Oud)', 'Oud', 'Cambodian Oud', 'Indian Oud'], accord: 'oud', file: 'f/oud.json', count: 0 },
-  { id: 'rose', label: 'Rose', members: ['Rose', 'Bulgarian Rose', 'Turkish Rose', 'Damask Rose'], accord: 'rose', file: 'f/rose.json', count: 0 },
+/** Families over SYN_NOTES, shaped like familiesForTable's. */
+export const SYN_FAMILIES: Family[] = [
+  { id: 'oud', label: 'Oud', members: ['Agarwood (Oud)', 'Oud', 'Cambodian Oud', 'Indian Oud'], accord: 'oud' },
+  { id: 'rose', label: 'Rose', members: ['Rose', 'Bulgarian Rose', 'Turkish Rose', 'Damask Rose'], accord: 'rose' },
 ];
 // Accords that come with a note, so rows look coherent: oud notes bring the oud accord, etc.
 const NOTE_ACCORD: Record<string, string> = {

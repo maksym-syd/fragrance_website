@@ -7,7 +7,7 @@
 // and accords. A row's weight for a family is its strongest member note, the same rule the Notes
 // tab uses. Weights are 0–1 (note weight or accord strength / 100).
 import type { ProfileTable } from './fragrantica-format';
-import type { FamilyRef } from './notes-format';
+import type { Family } from './families';
 import type { RankIndex } from './overlap';
 import { PULL } from './taste';
 
@@ -37,13 +37,14 @@ export interface TagVectors {
 /** A note or accord at least this strong counts as "in" a perfume for coverage and blind spots. */
 export const PRESENT = 0.3;
 
-const cache = new WeakMap<ProfileTable, WeakMap<FamilyRef[], TagVectors>>();
+const cache = new WeakMap<ProfileTable, WeakMap<Family[], TagVectors>>();
 
 /**
  * Builds the per-row tag vectors once per table (about 1M entries for 56k rows). `families` is
- * the notes index's family list; pass [] when it isn't loaded and every note stands alone.
+ * familiesForTable(table).families (same array each call, so the cache hits); pass [] and every
+ * note stands alone.
  */
-export function tagVectors(table: ProfileTable, families: FamilyRef[]): TagVectors {
+export function tagVectors(table: ProfileTable, families: Family[]): TagVectors {
   const hit = cache.get(table)?.get(families);
   if (hit) return hit;
 

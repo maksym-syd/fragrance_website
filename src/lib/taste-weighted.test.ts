@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { syntheticShards } from './__fixtures__/synthetic-table';
 import type { ProfileCompositionFile, ProfileCoreFile } from './fragrantica-format';
-import type { NotesIndex } from './notes-format';
 import { indexRankings, type RankingLike, type Tier } from './overlap';
+import { familiesForTable } from './families';
 import { decodeProfiles } from './profiles';
 import {
   attribute, coverage, familyVariants, findTag, MIN_EVIDENCE, personTaste, tagVectors, tendencies, tendencyText, tierSignature,
@@ -12,7 +12,7 @@ import {
 const read = <T,>(name: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), 'utf8')) as T;
 const profiles = decodeProfiles(read<ProfileCoreFile>('table-core-fixture.json'), read<ProfileCompositionFile>('table-composition-fixture.json'));
 const t = profiles.table;
-const families = read<NotesIndex>('notes/index-fixture.json').families;
+const families = familiesForTable(t).families;
 const v = tagVectors(t, families);
 
 /** A synthetic room: bottle "f<row>" is table row <row>. */
