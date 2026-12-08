@@ -8,7 +8,9 @@ import { join } from 'node:path';
 import { dedupeKey } from '../../src/lib/normalize';
 import { checkProject } from './project-guard';
 
-export const RESTORE_TABLES = ['rooms', 'invites', 'members', 'fragrances', 'rankings'] as const; // FK order
+// FK order: wants (migration 007) needs members and fragrances, and goes after rankings so a
+// ranking restored in the same run is already there when wants are checked against it.
+export const RESTORE_TABLES = ['rooms', 'invites', 'members', 'fragrances', 'rankings', 'wants'] as const;
 export type Table = (typeof RESTORE_TABLES)[number];
 export type Row = Record<string, unknown>;
 export type Source = Record<Table, Row[]>;
@@ -20,10 +22,15 @@ export const PK: Record<Table, string[]> = {
   members: ['id'],
   fragrances: ['id'],
   rankings: ['member_id', 'fragrance_id'],
+  wants: ['id'],
 };
 
+/** Tables a backup may lack: one taken before their migration. They load as empty. */
+const OPTIONAL: ReadonlySet<Table> = new Set<Table>(['wants']);
+
 export const pkOf = (table: Table, row: Row) => PK[table].map((c) => String(row[c])).join('|');
-const emptySource = (): Source => ({ rooms: [], invites: [], members: [], fragrances: [], rankings: [] });
+const emptySource = (): Source => ({ rooms: [], invites: [], members: [], fragrances: [], rankings: [], wants: [] });
+export const zeroCounts = (): Record<Table, number> => ({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 0, wants: 0 });
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
 export interface AuditRow { id: number; table_name: string; op: string; old_row: Row }
@@ -35,6 +42,8 @@ export interface Live {
   members: Row[];
   fragrances: Row[];
   rankings: Row[];
+  /** Empty when the database has no wants table yet. */
+  wants: Row[];
 }
 
 export interface RestoreStore {
@@ -137,6 +146,7 @@ export function loadBackupDir(dir: string): Source {
   const source = emptySource();
   for (const table of RESTORE_TABLES) {
     const entry = manifest.tables[table];
+    if (!entry && OPTIONAL.has(table)) continue; // taken before that table existed
     if (!entry) throw new Error(`${dir}/manifest.json does not list ${table}`);
     const body = readFileSync(join(dir, `${table}.json`), 'utf8');
     if (createHash('sha256').update(body).digest('hex') !== entry.sha256) {
@@ -208,7 +218,7 @@ export function planRestore(source: Source, live: Live, users: Set<string>, scop
     roomId,
     code,
     insert: emptySource(),
-    present: { rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 0 },
+    present: zeroCounts(),
     skipped: [],
     warnings: [],
   };
@@ -328,6 +338,46 @@ export function planRestore(source: Source, live: Live, users: Set<string>, scop
     else plan.insert.rankings.push(r);
   }
 
+  // wants (migration 007). Insert-only can't fix a clash, so anything the database's unique
+  // indexes or triggers would refuse or undo is skipped with a reason instead.
+  const liveWants = liveKeys('wants');
+  const listed = new Set<string>(); // member|fid:… and member|bottle:… already on a list
+  const listKeys = (w: Row) => [
+    ...(w.fid != null ? [`${str(w.member_id)}|fid:${str(w.fid)}`] : []),
+    ...(w.fragrance_id != null ? [`${str(w.member_id)}|bottle:${str(w.fragrance_id)}`] : []),
+  ];
+  for (const w of live.wants) listKeys(w).forEach((k) => listed.add(k));
+  const ranked = new Set([...live.rankings, ...plan.insert.rankings].map((r) => `${str(r.member_id)}|${str(r.fragrance_id)}`));
+  const wantCandidates = inRoom('wants').filter(
+    (w) => (!memberIds || memberIds.has(str(w.member_id))) && (!fragranceIds || fragranceIds.has(str(w.fragrance_id))),
+  );
+  for (const w of wantCandidates) {
+    const what = `${memberName.get(str(w.member_id)) ?? str(w.member_id)} wants ${str(w.name)} by ${str(w.house)}`;
+    if (liveWants.has(pkOf('wants', w))) {
+      plan.present.wants++;
+      continue;
+    }
+    if (!roomOk) skip('wants', what, roomMissing);
+    else if (!memberThere.has(str(w.member_id))) skip('wants', what, 'the member is missing and was not restored');
+    else if (w.fragrance_id != null && ranked.has(`${str(w.member_id)}|${str(w.fragrance_id)}`)) skip('wants', what, 'they have ranked it since');
+    else {
+      let row = w;
+      if (w.fragrance_id != null && !fragThere.has(str(w.fragrance_id))) {
+        // Same rule as removing a bottle: a catalog entry stays, unlinked; a bottle-only one can't.
+        if (w.fid == null) {
+          skip('wants', what, 'the fragrance is missing and was not restored');
+          continue;
+        }
+        row = { ...w, fragrance_id: null };
+      }
+      if (listKeys(row).some((k) => listed.has(k))) skip('wants', what, 'it is already on their list');
+      else {
+        plan.insert.wants.push(row);
+        listKeys(row).forEach((k) => listed.add(k));
+      }
+    }
+  }
+
   return plan;
 }
 
@@ -344,7 +394,7 @@ export class PartialRestoreError extends Error {
 /** Inserts the plan in FK order. In one transaction when the store supports it; otherwise stops at the first error. */
 export async function applyRestore(plan: RestorePlan, store: RestoreStore): Promise<Record<Table, number>> {
   const run = async (s: RestoreStore) => {
-    const inserted: Record<Table, number> = { rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 0 };
+    const inserted = zeroCounts();
     for (const t of RESTORE_TABLES) {
       if (plan.insert[t].length === 0) continue;
       try {
@@ -368,7 +418,7 @@ export async function restore(opts: RestoreOptions, store: RestoreStore): Promis
   const users = await store.existingUsers([...new Set(userIds)]);
   const plan = planRestore(source, live, users, opts);
   if (!opts.apply) return { plan, backup: null, inserted: null };
-  if (RESTORE_TABLES.every((t) => plan.insert[t].length === 0)) return { plan, backup: null, inserted: { rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 0 } };
+  if (RESTORE_TABLES.every((t) => plan.insert[t].length === 0)) return { plan, backup: null, inserted: zeroCounts() };
   const backup = await store.backup();
   const inserted = await applyRestore(plan, store);
   return { plan, backup, inserted };

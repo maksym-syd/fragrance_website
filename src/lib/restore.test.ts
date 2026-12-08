@@ -1,12 +1,12 @@
 // npm run restore's logic, run for real on PGlite with every migration. Never touches Supabase.
 import { PGlite } from '@electric-sql/pglite';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  auditSource, parseRestoreArgs, PK, restore, restoreReport, RESTORE_TABLES,
+  auditSource, loadBackupDir, parseRestoreArgs, PK, restore, restoreReport, RESTORE_TABLES,
   type AuditRow, type Live, type RestoreOptions, type RestoreStore, type Row, type Table,
 } from '../../scripts/lib/restore';
 
@@ -70,7 +70,7 @@ function pgliteStore(handle: Pick<PGlite, 'query'> = db): RestoreStore & { backu
     async live(c, id): Promise<Live> {
       const byCode = (await rows('select to_jsonb(r) as j from public.rooms r where code = $1', [c]))[0] ?? null;
       const rid = id ?? (byCode?.id as string | undefined);
-      if (!rid) return { roomByCode: null, room: null, invites: [], members: [], fragrances: [], rankings: [] };
+      if (!rid) return { roomByCode: null, room: null, invites: [], members: [], fragrances: [], rankings: [], wants: [] };
       const child = (t: string) => rows(`select to_jsonb(x) as j from public.${t} x where room_id = $1`, [rid]);
       return {
         roomByCode: byCode,
@@ -79,6 +79,7 @@ function pgliteStore(handle: Pick<PGlite, 'query'> = db): RestoreStore & { backu
         members: await child('members'),
         fragrances: await child('fragrances'),
         rankings: await child('rankings'),
+        wants: await child('wants'),
       };
     },
     async existingUsers(ids) {
@@ -150,6 +151,10 @@ beforeEach(async () => {
       }
     });
   }
+  // Want-to-smell entries (migration 007): catalog perfumes nobody has added yet.
+  await as(KEN, (q) => q(`insert into public.wants (room_id, member_id, fid, name, house) values ($1, $2, 100, 'Baccarat Rouge 540', 'MFK')`, [roomId, ken]));
+  const mia = await memberId('Mia');
+  await as(MIA, (q) => q(`insert into public.wants (room_id, member_id, fid, name, house) values ($1, $2, 200, 'Tobacco Vanille', 'Tom Ford')`, [roomId, mia]));
   t0 = (await one<{ t: string }>(`select (now() - interval '1 second')::text as t`)).t;
 });
 
@@ -162,7 +167,7 @@ describe('restore from audit_log', () => {
     const store = pgliteStore();
     const r = await restore(opts({ apply: true }), store);
     expect(r.plan.skipped).toEqual([]);
-    expect(r.inserted).toEqual({ rooms: 1, invites: 2, members: 3, fragrances: 3, rankings: 9 });
+    expect(r.inserted).toEqual({ rooms: 1, invites: 2, members: 3, fragrances: 3, rankings: 9, wants: 2 });
     expect(store.backups).toBe(1);
     expect(await snapshot()).toEqual(before);
     expect(restoreReport(r)).toContain('Backup taken first: exports/backup-test');
@@ -185,8 +190,8 @@ describe('restore from audit_log', () => {
     await restore(opts({ apply: true }), pgliteStore());
     const store = pgliteStore();
     const again = await restore(opts({ apply: true }), store);
-    expect(again.inserted).toEqual({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 0 });
-    expect(again.plan.present).toEqual({ rooms: 1, invites: 2, members: 3, fragrances: 3, rankings: 9 });
+    expect(again.inserted).toEqual({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 0, wants: 0 });
+    expect(again.plan.present).toEqual({ rooms: 1, invites: 2, members: 3, fragrances: 3, rankings: 9, wants: 2 });
     expect(store.backups).toBe(0);
   });
 
@@ -194,7 +199,7 @@ describe('restore from audit_log', () => {
     const before = await snapshot();
     await as(OWNER, (q) => q('delete from public.invites where room_id = $1 and email = $2', [roomId, KEN.email]));
     const r = await restore(opts({ member: 'ken', apply: true }), pgliteStore());
-    expect(r.inserted).toEqual({ rooms: 0, invites: 1, members: 1, fragrances: 0, rankings: 3 });
+    expect(r.inserted).toEqual({ rooms: 0, invites: 1, members: 1, fragrances: 0, rankings: 3, wants: 1 });
     expect(r.plan.warnings).toEqual([]);
     // added_by was cleared when Ken left and isn't restored by an insert-only tool: the only difference.
     const after = await snapshot();
@@ -208,7 +213,7 @@ describe('restore from audit_log', () => {
     await as(KEN, (q) => q('delete from public.rankings where member_id = $1', [ken]));
     await as(MIA, (q) => q('delete from public.rankings where member_id = $1 and fragrance_id = $2', [mia, aventus]));
     const r = await restore(opts({ member: 'Ken', fragrance: 'aventus', apply: true }), pgliteStore());
-    expect(r.inserted).toEqual({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 1 });
+    expect(r.inserted).toEqual({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 1, wants: 0 });
     expect(await one('select tier from public.rankings where member_id = $1 and fragrance_id = $2', [ken, aventus])).toEqual({ tier: 'S' });
     expect((await db.query('select 1 from public.rankings where member_id = $1', [mia])).rows).toHaveLength(2);
   });
@@ -239,8 +244,9 @@ describe('restore from audit_log', () => {
     expect(reasons).toContain('members Ken: their user no longer exists in auth.users');
     expect(reasons).toContain('members Mia: the display name is taken by " MIA "');
     expect(reasons).toContain('fragrances Oud Wood by Tom Ford: the room already has "oud wood by TOM FORD"');
-    expect(reasons.filter((x) => x.includes('the member is missing'))).toHaveLength(6); // Ken's 3 + Mia's 3
-    expect(reasons.filter((x) => x.includes('the fragrance is missing'))).toHaveLength(1); // Olivia's Oud Wood
+    expect(reasons.filter((x) => x.startsWith('rankings') && x.includes('the member is missing'))).toHaveLength(6); // Ken's 3 + Mia's 3
+    expect(reasons.filter((x) => x.startsWith('wants') && x.includes('the member is missing'))).toHaveLength(2);
+    expect(reasons.filter((x) => x.includes('the fragrance is missing'))).toHaveLength(1); // Olivia's Oud Wood ranking
     // Their invites are fine to restore; members/rankings that can't go back are only reported.
     expect(r.plan.insert.invites.map((i) => i.email).sort()).toEqual([KEN.email, MIA.email]);
 
@@ -281,7 +287,7 @@ describe('restore from a backup folder', () => {
     await as(OWNER, (q) => q('delete from public.rooms where id = $1', [roomId]));
     await db.query('delete from public.audit_log');
     const r = await restore(opts({ from: dir, fromAudit: false, apply: true }), pgliteStore());
-    expect(r.inserted).toEqual({ rooms: 1, invites: 2, members: 3, fragrances: 3, rankings: 9 });
+    expect(r.inserted).toEqual({ rooms: 1, invites: 2, members: 3, fragrances: 3, rankings: 9, wants: 2 });
     expect(await snapshot()).toEqual(before);
   });
 
@@ -295,7 +301,7 @@ describe('restore from a backup folder', () => {
     await as(KEN, (q) => q('delete from public.rankings where member_id = $1 and fragrance_id = $2', [ken, oud]));
 
     const r = await restore(opts({ from: dir, fromAudit: false, apply: true }), pgliteStore());
-    expect(r.inserted).toEqual({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 1 });
+    expect(r.inserted).toEqual({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 1, wants: 0 });
     expect(await one('select name, notes from public.fragrances where id = $1', [aventus])).toEqual({ name: 'Aventus Absolu', notes: ['smoke'] });
     expect(await one('select tier from public.rankings where member_id = $1 and fragrance_id = $2', [ken, aventus])).toEqual({ tier: 'D' });
   });
@@ -304,6 +310,108 @@ describe('restore from a backup folder', () => {
     const dir = await backupFixture();
     writeFileSync(join(dir, 'rankings.json'), '[]');
     await expect(restore(opts({ from: dir, fromAudit: false }), pgliteStore())).rejects.toThrow(/checksum/);
+  });
+});
+
+describe('restore: want-to-smell lists (migration 007)', () => {
+  /** Ken adds Baccarat Rouge 540 to the room (linking his catalog entry); Mia lists the bottle itself. */
+  async function withBottleWants() {
+    const ken = await memberId('Ken');
+    const mia = await memberId('Mia');
+    const bottle = (await as(KEN, (q) => q<{ id: string }>(
+      `insert into public.fragrances (room_id, name, house, added_by) values ($1, 'Baccarat Rouge 540', 'MFK', $2) returning id`, [roomId, ken]))).rows[0].id;
+    await as(KEN, (q) => q('select * from public.link_wants($1, $2, 100)', [roomId, bottle]));
+    await as(MIA, (q) => q(`insert into public.wants (room_id, member_id, fragrance_id, name, house) values ($1, $2, $3, 'Baccarat Rouge 540', 'MFK')`, [roomId, mia, bottle]));
+    return { ken, mia, bottle };
+  }
+  const wantsOf = async (member: string) =>
+    (await db.query<{ fid: number | null; fragrance_id: string | null }>('select fid, fragrance_id from public.wants where member_id = $1 order by fid nulls first', [member])).rows;
+
+  it('a backup taken before 007 (no wants file, no manifest key) still restores, dry run first', async () => {
+    const dir = await backupFixture();
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+    delete manifest.tables.wants;
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
+    rmSync(join(dir, 'wants.json'));
+    expect(loadBackupDir(dir).wants).toEqual([]);
+
+    await as(OWNER, (q) => q('delete from public.rooms where id = $1', [roomId]));
+    const store = pgliteStore();
+    const dry = await restore(opts({ from: dir, fromAudit: false }), store);
+    expect(dry.inserted).toBeNull();
+    expect(store.backups).toBe(0);
+    const r = await restore(opts({ from: dir, fromAudit: false, apply: true }), store);
+    expect(r.inserted).toEqual({ rooms: 1, invites: 2, members: 3, fragrances: 3, rankings: 9, wants: 0 });
+    expect(r.plan.skipped).toEqual([]);
+  });
+
+  it('a whole room from a backup brings back linked and bottle-only entries exactly', async () => {
+    await withBottleWants();
+    const before = await snapshot();
+    const dir = await backupFixture();
+    await as(OWNER, (q) => q('delete from public.rooms where id = $1', [roomId]));
+    const r = await restore(opts({ from: dir, fromAudit: false, apply: true }), pgliteStore());
+    expect(r.inserted).toMatchObject({ fragrances: 4, wants: 3 });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('a whole room from the audit log brings back every entry', async () => {
+    await withBottleWants();
+    const before = await snapshot();
+    await as(OWNER, (q) => q('delete from public.rooms where id = $1', [roomId]));
+    const r = await restore(opts({ apply: true }), pgliteStore());
+    expect(r.plan.skipped).toEqual([]);
+    expect(r.inserted).toMatchObject({ fragrances: 4, wants: 3 });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('a removed bottle restored from the audit log brings back the bottle-only entry', async () => {
+    const { ken, mia, bottle } = await withBottleWants();
+    await as(OWNER, (q) => q('delete from public.fragrances where id = $1', [bottle]));
+    expect(await wantsOf(mia)).toEqual([{ fid: 200, fragrance_id: null }]);
+    const r = await restore(opts({ fragrance: 'baccarat rouge 540', apply: true }), pgliteStore());
+    expect(r.inserted).toMatchObject({ fragrances: 1, wants: 1 });
+    expect(await wantsOf(mia)).toEqual([{ fid: null, fragrance_id: bottle }, { fid: 200, fragrance_id: null }]);
+    // Ken's entry survived the removal unlinked; insert-only leaves it that way.
+    expect(await wantsOf(ken)).toEqual([{ fid: 100, fragrance_id: null }]);
+  });
+
+  it('skips what the database would refuse or undo; unlinks a catalog entry whose bottle is gone', async () => {
+    const { ken, mia, bottle } = await withBottleWants();
+    const dir = await backupFixture();
+    // The bottle is removed and re-added under a new id: the old one can't come back.
+    await as(OWNER, (q) => q('delete from public.fragrances where id = $1', [bottle]));
+    await as(KEN, (q) => q(`insert into public.fragrances (room_id, name, house) values ($1, 'baccarat rouge 540', 'MFK')`, [roomId]));
+    // Ken removes his entry; Mia's Tobacco Vanille is removed and listed again (new id).
+    await as(KEN, (q) => q('delete from public.wants where member_id = $1', [ken]));
+    await as(MIA, (q) => q('delete from public.wants where member_id = $1', [mia]));
+    await as(MIA, (q) => q(`insert into public.wants (room_id, member_id, fid, name, house) values ($1, $2, 200, 'Tobacco Vanille', 'Tom Ford')`, [roomId, mia]));
+
+    const r = await restore(opts({ from: dir, fromAudit: false, apply: true }), pgliteStore());
+    const reasons = r.plan.skipped.filter((x) => x.table === 'wants').map((x) => `${x.what}: ${x.reason}`).sort();
+    expect(reasons).toEqual([
+      'Mia wants Baccarat Rouge 540 by MFK: the fragrance is missing and was not restored',
+      'Mia wants Tobacco Vanille by Tom Ford: it is already on their list',
+    ]);
+    expect(r.inserted?.wants).toBe(1);
+    expect(await wantsOf(ken)).toEqual([{ fid: 100, fragrance_id: null }]);
+  });
+
+  it('skips an entry for a bottle the member has ranked since', async () => {
+    const { mia, bottle } = await withBottleWants();
+    const dir = await backupFixture();
+    await as(MIA, (q) => q(`insert into public.rankings (room_id, member_id, fragrance_id, tier) values ($1, $2, $3, 'B')`, [roomId, mia, bottle]));
+    expect(await wantsOf(mia)).toEqual([{ fid: 200, fragrance_id: null }]);
+    const r = await restore(opts({ from: dir, fromAudit: false, apply: true }), pgliteStore());
+    expect(r.plan.skipped).toEqual([{ table: 'wants', what: 'Mia wants Baccarat Rouge 540 by MFK', reason: 'they have ranked it since' }]);
+    expect(r.inserted?.wants).toBe(0);
+  });
+
+  it('applies wants after members and fragrances (FK order)', () => {
+    const order = [...RESTORE_TABLES];
+    expect(order.indexOf('wants')).toBeGreaterThan(order.indexOf('members'));
+    expect(order.indexOf('wants')).toBeGreaterThan(order.indexOf('fragrances'));
+    expect(order.indexOf('wants')).toBeGreaterThan(order.indexOf('rankings'));
   });
 });
 

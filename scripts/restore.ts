@@ -10,7 +10,7 @@
 // every insert is ON CONFLICT DO NOTHING.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { serviceClient } from './env';
-import { takeBackup } from './lib/backup';
+import { isMissingTable, takeBackup } from './lib/backup';
 import { projectRef } from './lib/project-guard';
 import { PartialRestoreError, PK, parseRestoreArgs, restore, restoreReport, type AuditRow, type Live, type RestoreStore, type Row } from './lib/restore';
 
@@ -18,7 +18,7 @@ async function all(q: () => any): Promise<Row[]> {
   const out: Row[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await q().range(from, from + 999);
-    if (error) throw new Error(error.message);
+    if (error) throw Object.assign(new Error(error.message), { code: error.code });
     out.push(...(data as Row[]));
     if (data.length < 1000) return out;
   }
@@ -38,17 +38,22 @@ function supabaseStore(admin: SupabaseClient, url: string): RestoreStore {
       const byCode = await admin.from('rooms').select('*').eq('code', code).maybeSingle();
       if (byCode.error) throw new Error(`rooms: ${byCode.error.message}`);
       const id = roomId ?? (byCode.data?.id as string | undefined);
-      if (!id) return { roomByCode: null, room: null, invites: [], members: [], fragrances: [], rankings: [] };
+      if (!id) return { roomByCode: null, room: null, invites: [], members: [], fragrances: [], rankings: [], wants: [] };
       const room = await admin.from('rooms').select('*').eq('id', id).maybeSingle();
       if (room.error) throw new Error(`rooms: ${room.error.message}`);
       const child = (t: string, order: string) => all(() => admin.from(t).select('*').eq('room_id', id).order(order));
-      const [invites, members, fragrances, rankings] = await Promise.all([
+      const [invites, members, fragrances, rankings, wants] = await Promise.all([
         child('invites', 'email'),
         child('members', 'id'),
         child('fragrances', 'id'),
         child('rankings', 'member_id'),
+        // Before migration 007 there is no wants table: nothing live, so nothing to compare with.
+        child('wants', 'id').catch((e: Error & { code?: string }) => {
+          if (isMissingTable(e)) return [];
+          throw e;
+        }),
       ]);
-      return { roomByCode: byCode.data, room: room.data, invites, members, fragrances, rankings };
+      return { roomByCode: byCode.data, room: room.data, invites, members, fragrances, rankings, wants };
     },
     async existingUsers(ids) {
       const found = new Set<string>();

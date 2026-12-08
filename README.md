@@ -172,7 +172,7 @@ That update is itself logged, so it can be undone the same way. The log grows fo
 
 ## Scheduled backups
 
-**What Supabase Free keeps:** nothing you can restore yourself. Free projects get no daily backups to download or restore from the dashboard and no point-in-time recovery (both are paid features; check Supabase's pricing page for the current details). Your own `npm run backup` folders and `audit_log` are the only copies. `npm run backup` saves all five app tables **and `audit_log`**, so deleted rows survive even if the log is pruned later.
+**What Supabase Free keeps:** nothing you can restore yourself. Free projects get no daily backups to download or restore from the dashboard and no point-in-time recovery (both are paid features; check Supabase's pricing page for the current details). Your own `npm run backup` folders and `audit_log` are the only copies. `npm run backup` saves every app table (rooms, invites, members, fragrances, rankings and, from migration 007, wants) **and `audit_log`**, so deleted rows survive even if the log is pruned later. On a database where 007 isn't applied yet it skips `wants` with a note and lists it under `skipped` in `manifest.json`; such a backup, like any taken before 007, restores with empty want-to-smell lists.
 
 To run it weekly on this Mac with launchd (Sundays at 20:00):
 
@@ -201,7 +201,7 @@ If the Mac is asleep at the scheduled time, launchd runs the job when it wakes; 
 
 ## Restoring data
 
-`npm run restore` puts deleted rows back into **one room**, from `audit_log` (`--from-audit`, covers everything deleted since 005 was applied) or from a backup folder (`--from exports/backup-<time>`). It only inserts rows that are missing, parents first (rooms → invites → members → fragrances → rankings). It never changes or deletes an existing row, so anything edited since is kept as it is. Rows that can't go back cleanly are skipped and listed with the reason. Examples: the owner's or member's account no longer exists; the person rejoined under a new membership; someone else took the display name; the room has the same bottle again under a new id; a ranking whose member or bottle is missing.
+`npm run restore` puts deleted rows back into **one room**, from `audit_log` (`--from-audit`, covers everything deleted since 005 was applied) or from a backup folder (`--from exports/backup-<time>`). It only inserts rows that are missing, parents first (rooms → invites → members → fragrances → rankings → wants). It never changes or deletes an existing row, so anything edited since is kept as it is. Rows that can't go back cleanly are skipped and listed with the reason. Examples: the owner's or member's account no longer exists; the person rejoined under a new membership; someone else took the display name; the room has the same bottle again under a new id; a ranking whose member or bottle is missing. For want-to-smell entries, the same rules the app keeps apply: an entry for a bottle the member has ranked since is skipped, as is one already on their list again. An entry whose bottle can't come back is restored unlinked if it has a Fragrantica id, and skipped if it was only that bottle.
 
 It is a **dry run by default**: it prints, per table, how many rows it would restore, how many are already there and how many it skips, plus the skip list. Read that first. Then add `--apply --project=<ref>`. That takes a fresh backup (and prints where), inserts, and prints the counts actually inserted. supabase-js can't run a transaction, so a failed write stops at once and reports what got in. Re-running is safe: rows already back are left alone, and a second run inserts nothing.
 
@@ -229,7 +229,7 @@ If Ken already rejoined, his new membership has a new id, so the old one and its
 ```bash
 npm run restore -- --room K7P2QX --from-audit --since 2026-11-18T18:00:00Z --member Ken --fragrance Aventus
 ```
-then the same with `--apply --project=<ref>`. A bottle the owner removed comes back with `--fragrance Aventus` alone, together with everyone's rankings of it.
+then the same with `--apply --project=<ref>`. A bottle the owner removed comes back with `--fragrance Aventus` alone, together with everyone's rankings of it and the want-to-smell entries that were only that bottle. Entries that also had a Fragrantica id were kept when it was removed, unlinked, and stay that way.
 
 Use `--until <time>` to stop at a time, for example so a deliberate deletion afterwards is not undone. `--member` and `--fragrance` need the room to still exist; to restore a deleted room, run without them. Edits are not restored: to undo a fragrance edit, use the SQL under "Restoring rows from the audit log" above.
 
