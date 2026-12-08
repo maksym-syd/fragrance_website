@@ -53,6 +53,7 @@ const want = (q: Q, member: string, fid: number | null, fragranceId: string | nu
     [roomId, member, fid, fragranceId, name]);
 
 type Target = { member_id: string; fid: number | null; fragrance_id: string | null; name: string };
+/** Ordered by name, then member_id. Member ids are random, so give rows that tests compare in order distinct names. */
 const all = async <T = Target>(table: string, cols = 'member_id, fid, fragrance_id, name') =>
   (await db.query<T>(`select ${cols} from public.${table} order by name, member_id`)).rows;
 const memberRow = async (id: string) =>
@@ -291,8 +292,8 @@ describe('migration 008: link_wants links collections, diaries and signatures', 
   it("links every member's rows for the fid to the new bottle", async () => {
     await as(OWNER, (q) => own(q, ownerMember, 100, null, 'decant', 'A'));
     await as(FRIEND, (q) => own(q, friendMember, 200, null, 'bottle', 'B other fid'));
-    await as(OWNER, (q) => wear(q, ownerMember, 100, null, null, 'A'));
-    await as(FRIEND, (q) => wear(q, friendMember, 100, null, null, 'A'));
+    await as(OWNER, (q) => wear(q, ownerMember, 100, null, null, 'A owner'));
+    await as(FRIEND, (q) => wear(q, friendMember, 100, null, null, 'A friend'));
     await as(FRIEND, (q) => q(`update public.members set signature_fid = 100, signature_name = 'Aventus', signature_house = 'Creed' where id = $1`, [friendMember]));
     await as(OWNER, (q) => q(`update public.members set signature_fid = 200, signature_name = 'Other', signature_house = 'Creed' where id = $1`, [ownerMember]));
 
@@ -307,18 +308,18 @@ describe('migration 008: link_wants links collections, diaries and signatures', 
 
   it('keeps a member who already owns the bottle itself at one entry, and clears wants of new owners', async () => {
     const newBottle = await addBottle(OWNER, ownerMember, 'Aventus');
-    await as(OWNER, (q) => own(q, ownerMember, 100, null, 'bottle', 'A catalog'));
+    await as(OWNER, (q) => own(q, ownerMember, 100, null, 'bottle', 'A2 owner catalog'));
     await as(OWNER, (q) => own(q, ownerMember, null, newBottle, 'sample', 'B bottle'));
     // Friend owns the catalog perfume and (oddly) still wants the bottle, plus wants it by fid again.
-    await as(FRIEND, (q) => own(q, friendMember, 100, null, 'bottle', 'A catalog'));
+    await as(FRIEND, (q) => own(q, friendMember, 100, null, 'bottle', 'A1 friend catalog'));
     await as(FRIEND, (q) => want(q, friendMember, null, newBottle, 'C bottle want'));
     await as(FRIEND, (q) => want(q, friendMember, 100, null, 'D fid want'));
 
     const linked = await as(OWNER, (q) => q('select * from public.link_wants($1, $2, 100)', [roomId, newBottle]));
     expect(linked.rows).toHaveLength(0);
     expect(await all('owned')).toEqual([
-      { member_id: ownerMember, fid: 100, fragrance_id: null, name: 'A catalog' },
-      { member_id: friendMember, fid: 100, fragrance_id: newBottle, name: 'A catalog' },
+      { member_id: friendMember, fid: 100, fragrance_id: newBottle, name: 'A1 friend catalog' },
+      { member_id: ownerMember, fid: 100, fragrance_id: null, name: 'A2 owner catalog' },
       { member_id: ownerMember, fid: null, fragrance_id: newBottle, name: 'B bottle' },
     ]);
     expect(await all('wants')).toEqual([]);
