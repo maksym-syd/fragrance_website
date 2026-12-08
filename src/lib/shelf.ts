@@ -3,6 +3,7 @@
 // from wants-view.ts: a catalog row and a bottle row for the same perfume count as one.
 import { OWNED_KINDS, type Owned, type OwnedKind, type Wear } from './profile';
 import type { Tier } from './overlap';
+import { sortWears } from './shelfState';
 import type { Want, WantTarget } from './wants';
 import { findWant, targetKey, tierFor, wantKey, type Ranker, type WantsIndex } from './wants-view';
 
@@ -27,7 +28,8 @@ export function wornToday(wears: Wear[], memberId: string, t: WantTarget, idx: W
   return newestFirst(wears).find((w) => w.member_id === memberId && wantKey(w, idx) === key && isToday(w.worn_at, now, timeZone));
 }
 
-const newestFirst = (wears: Wear[]) => [...wears].sort((a, b) => b.worn_at.localeCompare(a.worn_at));
+// Instants, not strings: the server sends "…+00:00", the client "…Z".
+const newestFirst = sortWears;
 
 export interface ShelfState {
   want?: Want;

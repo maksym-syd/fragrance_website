@@ -6,7 +6,6 @@ import { OWNED_KINDS, OWNED_LABEL, WEAR_NOTE_MAX, type Owned, type OwnedKind, ty
 import { shelfState, type ShelfState } from '../lib/shelf';
 import type { Want, WantTarget } from '../lib/wants';
 import { wantsIndex, type WantsIndex } from '../lib/wants-view';
-import { shelfOf } from './shelf-api';
 import { bottleFid, WantToggle } from './WantToggle';
 
 export interface ShelfActions {
@@ -205,8 +204,7 @@ export interface ShelfTools {
 /** Everything a screen needs to show and change my shelf. Stable while the rows are. */
 export function useShelfTools(api: RoomApi, catalog: Catalog | null, profiles: Profiles | null): ShelfTools {
   const { wants, addWant, removeWant, wantFor } = api;
-  const shelf = shelfOf(api);
-  const { owned, wears, addOwned, removeOwned, ownedFor, addWear, removeWear } = shelf;
+  const { owned, wears, addOwned, removeOwned, ownedFor, addWear, removeWear } = api;
   const meId = api.me?.id ?? '';
   const idx = useMemo(
     () => wantsIndex(api.fragrances, (f) => bottleFid(catalog, profiles, f)),

@@ -55,6 +55,11 @@ describe('todayStrip', () => {
     expect(todayStrip(wears, members, now, 'America/Los_Angeles').map((e) => e.member.id)).toEqual(['sam', 'dana']);
   });
 
+  it('orders by instant, whatever the timestamp format', () => {
+    const mixed = [wear('dana', { name: 'Earlier' }, '2026-12-09T09:00:00+00:00'), wear('dana', { name: 'Later' }, '2026-12-09T10:00:00Z')];
+    expect(todayStrip(mixed, members, now, 'UTC')[0].wear.name).toBe('Later');
+  });
+
   it('is empty when nobody wore anything today', () => {
     expect(todayStrip(wears, members, new Date('2026-12-11T12:00:00Z'), 'UTC')).toEqual([]);
   });

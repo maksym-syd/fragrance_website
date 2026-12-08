@@ -22,7 +22,9 @@ function render(wants: Want[], members = [member('me', 'Max'), member('dana', 'D
     rankings: [{ room_id: 'r', member_id: 'dana', fragrance_id: 'b1', tier: 'A', updated_at: '' }],
     wants,
     owned,
+    wears: [],
     wantFor: () => undefined,
+    ownedFor: () => undefined,
     addWant: async () => ({ ok: true }),
     removeWant: async () => ({ ok: true }),
   } as unknown as RoomApi;

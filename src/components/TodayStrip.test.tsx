@@ -16,8 +16,8 @@ function render(wears: Wear[], timeZone = 'UTC') {
   const api = {
     room: { code: 'ABC123' }, me: members[0], members,
     fragrances: [{ id: 'b1', name: 'Aventus', house: 'Creed', concentration: null, release_year: null }],
-    rankings: [], wants: [], wears,
-    wantFor: () => undefined,
+    rankings: [], wants: [], owned: [], wears,
+    wantFor: () => undefined, ownedFor: () => undefined,
   } as unknown as RoomApi;
   return renderToStaticMarkup(
     <StaticRouter location="/r/ABC123">
