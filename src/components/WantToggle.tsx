@@ -6,7 +6,6 @@ import { entryForBottle, rowForBottle, type Bottle } from '../lib/profiles';
 import type { Tier } from '../lib/types';
 import type { Want, WantTarget } from '../lib/wants';
 import { findWant, tierFor, wantsIndex, type WantsIndex } from '../lib/wants-view';
-import { wantsOf } from './wants-api';
 
 /**
  * A room bottle's Fragrantica id: the table match when the table is loaded (as For you and Search
@@ -78,7 +77,7 @@ export interface WantTools {
 
 /** Everything a screen needs to show and flip wants. Stable while the wants and rankings are. */
 export function useWantTools(api: RoomApi, catalog: Catalog | null, profiles: Profiles | null): WantTools {
-  const { wants, addWant, removeWant } = wantsOf(api);
+  const { wants, addWant, removeWant, wantFor } = api;
   const meId = api.me?.id ?? '';
   const idx = useMemo(
     () => wantsIndex(api.fragrances, (f) => bottleFid(catalog, profiles, f)),
@@ -86,10 +85,11 @@ export function useWantTools(api: RoomApi, catalog: Catalog | null, profiles: Pr
   );
   const rankings = api.rankings;
   return useMemo(() => {
-    const mine = (t: WantTarget) => findWant(wants, meId, t, idx);
+    // Exact first (wantFor); then a catalog want whose perfume is now a room bottle, or the reverse.
+    const mine = (t: WantTarget) => wantFor(t) ?? findWant(wants, meId, t, idx);
     const myTier = (t: WantTarget) => tierFor(t, meId, rankings, idx);
     const toggle = (t: WantTarget, className?: string) =>
       myTier(t) ? null : <WantToggle target={t} want={mine(t)} onAdd={addWant} onRemove={removeWant} className={className} />;
     return { idx, wants, mine, myTier, toggle };
-  }, [idx, wants, meId, rankings, addWant, removeWant]);
+  }, [idx, wants, meId, rankings, addWant, removeWant, wantFor]);
 }

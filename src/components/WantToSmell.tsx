@@ -7,7 +7,6 @@ import { entryForBottle } from '../lib/profiles';
 import { groupWants, joinNames, myWants, targetOf, type WantGroup } from '../lib/wants-view';
 import { Empty, SectionHead, TierLetter } from './ui';
 import { useWantTools, type WantTools } from './WantToggle';
-import { wantsOf } from './wants-api';
 
 /**
  * "Want to smell": my list, newest first, and everyone's, most wanted first. The point is
@@ -16,7 +15,7 @@ import { wantsOf } from './wants-api';
  */
 export default function WantToSmell({ api, onOpen }: { api: RoomApi; onOpen: (id: string) => void }) {
   const { catalog, status: catalogStatus } = useCatalog();
-  const { wants } = wantsOf(api);
+  const { wants, removeWant } = api;
   // The catalog relates most catalog wants to room bottles. Bottles added from a Search hit only
   // match through the Fragrantica table, so fetch it when a catalog want and a bottle are both
   // left unmatched.
@@ -38,7 +37,6 @@ export default function WantToSmell({ api, onOpen }: { api: RoomApi; onOpen: (id
   const groups = useMemo(() => groupWants(tools.wants, tools.idx, api.rankings, api.members), [tools.wants, tools.idx, api.rankings, api.members]);
   const mine = useMemo(() => myWants(groups, me.id), [groups, me.id]);
   const code = api.room!.code;
-  const { removeWant } = wantsOf(api);
   const alone = api.members.length < 2;
 
   return (
