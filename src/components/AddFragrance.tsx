@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { RoomApi } from '../hooks/useRoom';
 import { useCatalog } from '../hooks/useCatalog';
-import { quickAddDetail } from '../lib/details';
+import { useProfiles } from '../hooks/useProfiles';
+import { parseFid, resolvePrefill } from '../lib/addflow';
+import { applyEntry, EMPTY_DRAFT, quickAddDetail } from '../lib/details';
 import { dedupeKey } from '../lib/normalize';
 import { POPULAR } from '../lib/popular';
 import { looseKey } from '../lib/reference';
@@ -9,7 +12,17 @@ import type { NewFragrance } from '../lib/types';
 import FragranceForm from './FragranceForm';
 
 export default function AddFragrance({ api, onOpen }: { api: RoomApi; onOpen: (id: string) => void }) {
-  const { catalog } = useCatalog();
+  const { catalog, status: catalogStatus } = useCatalog();
+  const [params, setParams] = useSearchParams();
+  const rawFid = params.get('fid');
+  const fid = parseFid(rawFid);
+  // The table is fetched for a prefill only when the catalog doesn't carry the perfume.
+  const table = useProfiles(fid !== null && catalogStatus !== 'loading' && !catalog?.byFid.has(fid));
+  const prefill = resolvePrefill(rawFid, catalog, catalogStatus, table.profiles, table.status);
+  const clearFid = () => setParams((p) => {
+    p.delete('fid');
+    return p;
+  }, { replace: true });
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string; id?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
@@ -31,6 +44,7 @@ export default function AddFragrance({ api, onOpen }: { api: RoomApi; onOpen: (i
     if (res.ok) {
       const id = (res as { data?: { id: string } | null }).data?.id;
       setMessage({ kind: 'success', text: `Added ${f.name}.`, id });
+      if (rawFid !== null) clearFid();
       return true;
     }
     setMessage({ kind: 'error', text: res.message ?? 'Could not add' });
@@ -41,14 +55,44 @@ export default function AddFragrance({ api, onOpen }: { api: RoomApi; onOpen: (i
     <div className="add-layout">
       <div className="card stack-sm">
         <h2 className="h2">Add a fragrance</h2>
-        <FragranceForm
-          idPrefix="f"
-          fragrances={api.fragrances}
-          submitLabel="Add fragrance"
-          busyLabel="Adding…"
-          onSubmit={add}
-          onOpen={onOpen}
-        />
+        {prefill.kind === 'loading' ? (
+          <div className="stack-sm" aria-busy="true">
+            <p className="prefill-note" role="status">Looking up that perfume…</p>
+            <button type="button" className="btn-link" onClick={clearFid}>Add something else instead</button>
+          </div>
+        ) : (
+          <>
+            {prefill.kind === 'unknown' && (
+              <p className="prefill-note" role="status">
+                {(table.status === 'failed' || table.status === 'missing') && fid !== null ? (
+                  <>
+                    Couldn’t load that perfume right now.{' '}
+                    <button type="button" className="btn-link" onClick={table.retry}>Try again</button>{' '}
+                    or search for it by name.
+                  </>
+                ) : (
+                  'We couldn’t find that perfume. Search for it by name instead.'
+                )}
+              </p>
+            )}
+            {prefill.kind === 'entry' && (
+              <p className="prefill-note" role="status">
+                Filled in from {prefill.entry.source === 'fragrantica' ? 'Fragrantica' : 'the catalog'}. Check it, then add it.
+              </p>
+            )}
+            <FragranceForm
+              key={prefill.kind === 'entry' ? `fid:${rawFid}` : 'blank'}
+              idPrefix="f"
+              fragrances={api.fragrances}
+              initial={prefill.kind === 'entry' ? applyEntry(EMPTY_DRAFT, prefill.entry, null) : undefined}
+              initialEntry={prefill.kind === 'entry' ? prefill.entry : null}
+              submitLabel="Add fragrance"
+              busyLabel="Adding…"
+              onSubmit={add}
+              onOpen={onOpen}
+            />
+          </>
+        )}
         {message && (
           <p className={message.kind} role="status">
             {message.text}{' '}

@@ -1,0 +1,22 @@
+/* Fragrantica add flow: source badge on suggestions, the full-table fallback, the ?fid= prefill note. */
+.source-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--muted);
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.ft-fallback { display: grid; gap: 6px; }
+.ft-fallback .quick-item { text-align: left; }
+.prefill-note {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 14px;
+}

@@ -44,7 +44,7 @@ const POS_LABEL = { t: 'top', m: 'heart', b: 'base' } as const;
 
 /** Search tab: the whole Fragrantica table, filtered and sorted in either direction. */
 export default function Search({ api }: { api: RoomApi }) {
-  const { profiles, status, error, retry } = useProfiles();
+  const { profiles, status, error, retry } = useProfiles(true);
   const { catalog } = useCatalog();
   const [params, setParams] = useSearchParams();
   const code = api.room!.code;
