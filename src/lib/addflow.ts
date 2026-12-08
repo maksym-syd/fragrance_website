@@ -4,7 +4,7 @@
 import type { Catalog, CatalogEntry } from './catalog';
 import type { Profiles, ProfileTable } from './fragrantica-format';
 import { entryForFid, entryFromRow, splitConcentration } from './profiles';
-import { fold, looseKey } from './reference';
+import { looseKey } from './reference';
 
 /** Below this many catalog suggestions for a name, the form offers the full table. */
 export const FEW_MATCHES = 3;
@@ -65,53 +65,8 @@ export function resolvePrefill(
   return p.kind === 'needs-table' ? { kind: 'loading' } : p;
 }
 
-const hays = new WeakMap<ProfileTable, { hay: string[]; names: string[] }>();
-
-/** Folded " name brand" and folded name per row, built on first search. */
-function hayOf(t: ProfileTable) {
-  let h = hays.get(t);
-  if (!h) {
-    const names = t.name.map((n) => fold(n));
-    h = { names, hay: names.map((n, r) => ` ${n} ${fold(t.brands[t.brand[r]])}`) };
-    hays.set(t, h);
-  }
-  return h;
-}
-
-/**
- * Table rows whose name or brand match every word typed. Ranked like catalog search: exact name,
- * then name prefix, then word starts in the name, then word starts anywhere, then substrings;
- * most votes first within each. `skip` leaves rows out (already suggested, already in the room).
- */
-export function searchTable(t: ProfileTable, query: string, limit = 8, skip: (row: number) => boolean = () => false): number[] {
-  const q = fold(query);
-  if (!q) return [];
-  const tokens = q.split(' ');
-  const { hay, names } = hayOf(t);
-  const buckets: number[][] = [[], [], [], [], []];
-  for (let r = 0; r < t.size; r++) {
-    const h = hay[r];
-    if (!tokens.every((tok) => h.includes(tok))) continue;
-    const name = names[r];
-    const padded = ` ${name}`;
-    const tier = name === q ? 0
-      : name.startsWith(q) ? 1
-      : tokens.every((tok) => padded.includes(` ${tok}`)) ? 2
-      : tokens.every((tok) => h.includes(` ${tok}`)) ? 3
-      : 4;
-    buckets[tier].push(r);
-  }
-  const out: number[] = [];
-  for (const b of buckets) {
-    b.sort((a, c) => t.votes[c] - t.votes[a]);
-    for (const r of b) {
-      if (skip(r)) continue;
-      out.push(r);
-      if (out.length >= limit) return out;
-    }
-  }
-  return out;
-}
+// The table text search lives in search.ts (shared with the Search tab).
+export { searchTable } from './search';
 
 /** looseKey of a row the way it would be saved: concentration split off the name. */
 export function rowKey(t: ProfileTable, row: number): string {

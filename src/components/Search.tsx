@@ -459,6 +459,7 @@ const SCALAR_LABEL: Record<string, string> = {
 function sortOptions(t: ProfileTable, s: SearchState): Array<[SortKey, string]> {
   const out: Array<[SortKey, string]> = [];
   if (s.like !== null) out.push(['match', 'Smells-like match']);
+  if (s.q.trim()) out.push(['relevance', 'Best name match']);
   for (const c of s.notes) {
     const r = resolveRef(t, c.ref);
     if (r) out.push([`n:${c.ref}`, `${r.kind === 'family' ? `${r.label} family` : r.name} weight`]);
@@ -471,7 +472,7 @@ function sortOptions(t: ProfileTable, s: SearchState): Array<[SortKey, string]> 
 function dirLabel(sort: SortKey, dir: Dir): string {
   if (sort === 'name') return dir === 'asc' ? 'A → Z' : 'Z → A';
   if (sort === 'year') return dir === 'desc' ? 'Newest first' : 'Oldest first';
-  if (sort === 'match') return dir === 'desc' ? 'Closest first' : 'Closest last';
+  if (sort === 'match' || sort === 'relevance') return dir === 'desc' ? 'Closest first' : 'Closest last';
   return dir === 'desc' ? 'High → low' : 'Low → high';
 }
 

@@ -4,7 +4,7 @@ import { familiesForTable } from './families';
 import type { ProfileCompositionFile, ProfileCoreFile } from './fragrantica-format';
 import { decodeProfiles } from './profiles';
 import {
-  EMPTY_STATE, effectiveSort, leanOf, orderFor, parseNoteCond, readSearchParams, roomMarks, runSearch, searchFromNotesParams,
+  EMPTY_STATE, effectiveSort, searchTable, leanOf, orderFor, parseNoteCond, readSearchParams, roomMarks, runSearch, searchFromNotesParams,
   suggestNames, suggestPicks, walkOrder, weightsFor, writeSearchParams, type SearchState,
 } from './search';
 
@@ -225,6 +225,24 @@ describe('filters', () => {
     expect(ids(run('q=cafe').rows).sort()).toEqual([900004, 900009]);
     expect(run('q=exemple cafe').rows.length).toBeGreaterThan(0);
     expect(run('q=fixture').rows.length).toBeGreaterThan(0);
+  });
+
+  it('typed text sorts by best match by default, like Add’s table search', () => {
+    const res = run('q=amber orbit');
+    expect(res.sort).toBe('relevance');
+    expect(res.rows.map((r) => t.name[r])).toEqual(searchTable(t, 'amber orbit', 50).map((r) => t.name[r]));
+    expect(t.name[res.rows[0]]).toBe('Amber Orbit');
+    expect(run('q=amber orbit&dir=asc').rows).toEqual([...res.rows].reverse());
+    // A note sort wins over relevance when both are set.
+    expect(run('q=amber&n=~oud').sort).toBe('n:~oud');
+  });
+
+  it('matches perfumers too, ranked after name and brand matches', () => {
+    const p = t.perfumers.indexOf('A. Fixture');
+    const byPerfumer = run('q=a. fixture').rows;
+    expect(byPerfumer.length).toBeGreaterThan(0);
+    expect(byPerfumer.every((r) => [...t.perfId.subarray(t.perfStart[r], t.perfStart[r + 1])].includes(p) || /fixture/i.test(t.brands[t.brand[r]]))).toBe(true);
+    expect(searchTable(t, 'a. fixture', 50).length).toBeLessThanOrEqual(byPerfumer.length);
   });
 
   it('room: only ranked, or only nobody-ranked', () => {

@@ -3,6 +3,7 @@
 // Everything in the table is scraped third-party text: callers render it as plain text only.
 import { familiesForTable } from './families';
 import { POSITION_CODES, SEASON_ORDER, type NotePosition, type ProfileTable } from './fragrantica-format';
+import { fold } from './reference';
 import { similarTo, type SimilarHit } from './similar';
 import type { Tier } from './types';
 
@@ -27,8 +28,11 @@ export const SCALAR_SORTS = [
   'winter', 'spring', 'summer', 'autumn', 'day',
 ] as const;
 export type ScalarSort = (typeof SCALAR_SORTS)[number];
-/** A scalar field, "match" (smells-like order), "n:<ref>" (note weight) or "a:<accord>" (accord strength). */
-export type SortKey = ScalarSort | 'match' | `n:${string}` | `a:${string}`;
+/**
+ * A scalar field, "match" (smells-like order), "relevance" (text match), "n:<ref>" (note weight)
+ * or "a:<accord>" (accord strength).
+ */
+export type SortKey = ScalarSort | 'match' | 'relevance' | `n:${string}` | `a:${string}`;
 export type Dir = 'asc' | 'desc';
 
 export interface SearchState {
@@ -103,7 +107,7 @@ export const formatAccordCond = (c: AccordCond) => `${c.accord}${c.min > 1 ? `:$
 
 function isSortKey(v: string | null): v is SortKey {
   if (!v) return false;
-  return (SCALAR_SORTS as readonly string[]).includes(v) || v === 'match' || /^[na]:./.test(v);
+  return (SCALAR_SORTS as readonly string[]).includes(v) || v === 'match' || v === 'relevance' || /^[na]:./.test(v);
 }
 
 const uniq = <T,>(xs: T[], key: (x: T) => string) => {
@@ -193,8 +197,7 @@ export function searchFromNotesParams(old: URLSearchParams): URLSearchParams {
 // Table indexes, built lazily once per table
 // ---------------------------------------------------------------------------------------------
 
-/** Lowercase, accents stripped: "Café" and "cafe" match. */
-export const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+export { fold };
 
 interface Index {
   t: ProfileTable;
@@ -204,7 +207,6 @@ interface Index {
   postItem: Uint32Array;
   noteIdByName: Map<string, number>;
   accordIdByName: Map<string, number>;
-  text: string[] | null;
   orders: Map<string, Order>;
   weights: Map<string, Weights>;
   accordStrength: Map<number, Uint8Array>;
@@ -248,7 +250,6 @@ export function searchIndex(t: ProfileTable): Index {
     t, postStart, postRow, postItem,
     noteIdByName: new Map(t.notes.map((n, i) => [n, i])),
     accordIdByName: new Map(t.accords.map((a, i) => [a, i])),
-    text: null,
     orders: new Map(),
     weights: new Map(),
     accordStrength: new Map(),
@@ -257,16 +258,82 @@ export function searchIndex(t: ProfileTable): Index {
   return idx;
 }
 
-function textOf(idx: Index): string[] {
-  if (idx.text) return idx.text;
-  const t = idx.t;
-  const out = new Array<string>(t.size);
-  for (let r = 0; r < t.size; r++) {
-    let s = `${t.name[r]} ${t.brands[t.brand[r]]}`;
-    for (let i = t.perfStart[r]; i < t.perfStart[r + 1]; i++) s += ` ${t.perfumers[t.perfId[i]]}`;
-    out[r] = fold(s);
+interface TextIndex {
+  /** Folded name per row. */
+  names: string[];
+  /** Folded " name brand" per row. */
+  hay: string[];
+  /** Folded " perfumer perfumer" per row ('' when none). */
+  people: string[];
+}
+const texts = new WeakMap<ProfileTable, TextIndex>();
+
+function textIndex(t: ProfileTable): TextIndex {
+  let x = texts.get(t);
+  if (!x) {
+    const names = t.name.map((n) => fold(n));
+    const people = new Array<string>(t.size);
+    for (let r = 0; r < t.size; r++) {
+      let p = '';
+      for (let i = t.perfStart[r]; i < t.perfStart[r + 1]; i++) p += ` ${fold(t.perfumers[t.perfId[i]])}`;
+      people[r] = p;
+    }
+    x = { names, hay: names.map((n, r) => ` ${n} ${fold(t.brands[t.brand[r]])}`), people };
+    texts.set(t, x);
   }
-  return (idx.text = out);
+  return x;
+}
+
+/**
+ * How well a row matches typed text, every word required: 0 exact name, 1 name prefix, 2 word
+ * starts in the name, 3 word starts in name + brand, 4 substring (or, with `perfumers`, a word
+ * only found among the perfumers); -1 no match. Null for an empty query. The one text matcher
+ * for the table: Search's text box and Add's "search all of Fragrantica" both use it.
+ */
+export function textRanker(t: ProfileTable, query: string, perfumers = false): ((row: number) => number) | null {
+  const q = fold(query);
+  if (!q) return null;
+  const tokens = q.split(' ').filter(Boolean);
+  const { hay, names, people } = textIndex(t);
+  return (r) => {
+    const h = hay[r];
+    let viaPeople = false;
+    for (const tok of tokens) {
+      if (h.includes(tok)) continue;
+      if (perfumers && people[r].includes(tok)) viaPeople = true;
+      else return -1;
+    }
+    if (viaPeople) return 4;
+    const name = names[r];
+    if (name === q) return 0;
+    if (name.startsWith(q)) return 1;
+    const padded = ` ${name}`;
+    if (tokens.every((tok) => padded.includes(` ${tok}`))) return 2;
+    if (tokens.every((tok) => h.includes(` ${tok}`))) return 3;
+    return 4;
+  };
+}
+
+/** Rows grouped by match tier, best first, most votes first within a tier. */
+function rankedByText(t: ProfileTable, rank: (row: number) => number, rows: Iterable<number>): number[] {
+  const buckets: number[][] = [[], [], [], [], []];
+  for (const r of rows) {
+    const tier = rank(r);
+    if (tier >= 0) buckets[tier].push(r);
+  }
+  for (const b of buckets) b.sort((a, c) => t.votes[c] - t.votes[a] || t.id[a] - t.id[c]);
+  return buckets.flat();
+}
+
+/**
+ * Table rows whose name or brand match every word typed, best match first (see textRanker).
+ * `skip` leaves rows out (already suggested, already in the room).
+ */
+export function searchTable(t: ProfileTable, query: string, limit = 8, skip: (row: number) => boolean = () => false): number[] {
+  const rank = textRanker(t, query);
+  if (!rank) return [];
+  const all = Array.from({ length: t.size }, (_, r) => r);
+  return rankedByText(t, rank, all).filter((r) => !skip(r)).slice(0, limit);
 }
 
 /** What a ref names, or null if the table doesn't know it. */
@@ -429,7 +496,7 @@ export function walkOrder(o: Order, dir: Dir, visit: (row: number) => boolean | 
 }
 
 /** The cached order for a sort key, or null when the key names nothing in the table. */
-export function orderFor(t: ProfileTable, sort: Exclude<SortKey, 'match'>): Order | null {
+export function orderFor(t: ProfileTable, sort: Exclude<SortKey, 'match' | 'relevance'>): Order | null {
   const idx = searchIndex(t);
   const hit = idx.orders.get(sort);
   if (hit) return hit;
@@ -465,9 +532,14 @@ export function orderFor(t: ProfileTable, sort: Exclude<SortKey, 'match'>): Orde
 
 export const defaultDir = (sort: SortKey): Dir => (sort === 'name' ? 'asc' : 'desc');
 
-/** The sort a state actually uses: the chosen one, else smells-like order, else the first note/accord's weight, else popularity. */
+/**
+ * The sort a state actually uses: the chosen one, else smells-like order, else the first
+ * note/accord's weight, else best text match when something is typed, else popularity.
+ */
 export function effectiveSort(s: SearchState): { sort: SortKey; dir: Dir } {
-  const sort: SortKey = s.sort ?? (s.like !== null ? 'match' : s.notes[0] ? `n:${s.notes[0].ref}` : s.accords[0] ? `a:${s.accords[0].accord}` : 'popularity');
+  const sort: SortKey =
+    s.sort ??
+    (s.like !== null ? 'match' : s.notes[0] ? `n:${s.notes[0].ref}` : s.accords[0] ? `a:${s.accords[0].accord}` : s.q.trim() ? 'relevance' : 'popularity');
   return { sort, dir: s.dir ?? defaultDir(sort) };
 }
 
@@ -573,11 +645,8 @@ export function runSearch(t: ProfileTable, byId: Map<number, number>, s: SearchS
     const want = s.room === 'ranked';
     checks.push((r) => ranked.has(r) === want);
   }
-  const tokens = fold(s.q).split(/\s+/).filter(Boolean);
-  if (tokens.length) {
-    const text = textOf(searchIndex(t));
-    checks.push((r) => tokens.every((tok) => text[r].includes(tok)));
-  }
+  const rank = textRanker(t, s.q, true);
+  if (rank) checks.push((r) => rank(r) >= 0);
 
   const likeRow = s.like !== null ? byId.get(s.like) ?? null : null;
   let similar: Map<number, SimilarHit> | null = null;
@@ -601,7 +670,13 @@ export function runSearch(t: ProfileTable, byId: Map<number, number>, s: SearchS
     for (const h of hits) if (pass(h.row)) rows.push(h.row);
     return { rows, sort, dir, unknown, similar, likeRow };
   }
-  let order = sort === 'match' ? null : orderFor(t, sort);
+  if (sort === 'relevance' && rank) {
+    const hits = rankedByText(t, rank, Array.from({ length: t.size }, (_, r) => r));
+    if (dir === 'asc') hits.reverse();
+    for (const r of hits) if (pass(r)) rows.push(r);
+    return { rows, sort, dir, unknown, similar, likeRow };
+  }
+  let order = sort === 'match' || sort === 'relevance' ? null : orderFor(t, sort);
   if (!order) {
     // An unknown note/accord, or "match" without a perfume: fall back to popularity.
     sort = 'popularity';
