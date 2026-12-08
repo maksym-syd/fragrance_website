@@ -39,7 +39,9 @@ export default function AddFragrance({ api, onOpen }: { api: RoomApi; onOpen: (i
 
   async function add(f: NewFragrance) {
     setBusy(true);
-    const res = await api.addFragrance(f);
+    // The ?fid= perfume, unless the form was changed to a different one before adding.
+    const fromFid = prefill.kind === 'entry' && looseKey(f.name, f.house) === looseKey(prefill.entry.name, prefill.entry.brand) ? fid : null;
+    const res = await api.addFragrance(f, { fid: fromFid });
     setBusy(false);
     if (res.ok) {
       const id = (res as { data?: { id: string } | null }).data?.id;
