@@ -65,13 +65,17 @@ export default function WantToSmell({ api, onOpen }: { api: RoomApi; onOpen: (id
                 )}
                 <div className="want-actions">
                   <PerfumeLinks group={group} code={code} onOpen={onOpen} />
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm want-remove"
-                    onClick={() => removeWant(w.id)}
-                  >
-                    Remove<span className="sr-only"> {group.name} from your list</span>
-                  </button>
+                  {/* Ranking clears the want, except a catalog want for a bottle added by hand (never
+                      linked to it): then you've smelled it, so offer the one-click clean-up. */}
+                  {group.rankedBy.some((r) => r.memberId === me.id) ? (
+                    <button type="button" className="btn btn-sm want-remove want-done" onClick={() => removeWant(w.id)}>
+                      Ranked · remove<span className="sr-only"> {group.name}</span> from list
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-ghost btn-sm want-remove" onClick={() => removeWant(w.id)}>
+                      Remove<span className="sr-only"> {group.name} from your list</span>
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

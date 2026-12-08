@@ -84,3 +84,4 @@
 .want-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .want-remove { margin-left: auto; }
 .want-empty-links { justify-content: center; }
+.want-done { border-color: var(--accent); color: var(--accent); }

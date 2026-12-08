@@ -13,10 +13,10 @@ const bottle = (id: string, name: string, house: string) => ({
 const want = (id: string, member_id: string, p: Partial<Want>, created_at: string): Want =>
   ({ id, room_id: 'r', member_id, fid: null, fragrance_id: null, name: '', house: '', created_at, ...p });
 
-function render(wants: Want[], members = [member('me', 'Max'), member('dana', 'Dana'), member('sam', 'Sam')]) {
+function render(wants: Want[], members = [member('me', 'Max'), member('dana', 'Dana'), member('sam', 'Sam')], meId = 'me') {
   const api = {
     room: { id: 'r', code: 'ABC123', name: 'Room', owner_id: 'me', join_by_code: false, created_at: '' },
-    me: members[0],
+    me: members.find((m) => m.id === meId),
     members,
     fragrances: [bottle('b1', 'Aventus', 'Creed')],
     rankings: [{ room_id: 'r', member_id: 'dana', fragrance_id: 'b1', tier: 'A', updated_at: '' }],
@@ -69,6 +69,12 @@ describe('WantToSmell', () => {
     expect(everyone).toContain('2 want it');
     expect(everyone).toContain('Wanted by Sam and Dana');
     expect(html).toContain('aria-pressed="false"');
+  });
+
+  it('a want I have since ranked (bottle added by hand) offers a one-click removal', () => {
+    const html = render([want('w1', 'dana', { fragrance_id: 'b1', name: 'Aventus', house: 'Creed' }, '2026-01-01')], undefined, 'dana');
+    expect(text(html)).toContain('You ranked it A');
+    expect(text(html)).toContain('Ranked · remove Aventus from list');
   });
 
   it('a room of one says friends’ lists show up once they join', () => {
