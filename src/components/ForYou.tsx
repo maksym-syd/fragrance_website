@@ -15,6 +15,7 @@ import {
 } from '../lib/taste-weighted';
 import type { Member } from '../lib/types';
 import { SectionHead } from './ui';
+import { useWantTools, type WantTools } from './WantToggle';
 
 /**
  * "For you": taste and picks from the Fragrantica table's exact note weights. Loads the table
@@ -24,6 +25,7 @@ import { SectionHead } from './ui';
 export default function ForYou({ api }: { api: RoomApi }) {
   const { profiles, status, retry } = useProfiles(true);
   const { catalog, status: catalogStatus } = useCatalog();
+  const wants = useWantTools(api, catalog, profiles);
 
   if (status === 'missing') {
     return (
@@ -51,12 +53,14 @@ export default function ForYou({ api }: { api: RoomApi }) {
       </div>
     );
   }
-  return <ForYouView api={api} profiles={profiles} catalog={catalog} families={familiesForTable(profiles.table).families} />;
+  return <ForYouView api={api} profiles={profiles} catalog={catalog} families={familiesForTable(profiles.table).families} wants={wants} />;
 }
 
 type ViewApi = Pick<RoomApi, 'me' | 'members' | 'fragrances' | 'rankings' | 'room'>;
 
-export function ForYouView({ api, profiles, catalog, families }: { api: ViewApi; profiles: Profiles; catalog: Catalog | null; families: Family[] }) {
+export function ForYouView({ api, profiles, catalog, families, wants }: {
+  api: ViewApi; profiles: Profiles; catalog: Catalog | null; families: Family[]; wants?: WantTools;
+}) {
   const me = api.me!;
   const members = useMemo(() => [me, ...api.members.filter((m) => m.id !== me.id)], [api.members, me]);
   const nameOf = (id: string) => (id === me.id ? 'You' : api.members.find((m) => m.id === id)?.display_name ?? '—');
@@ -100,7 +104,7 @@ export function ForYouView({ api, profiles, catalog, families }: { api: ViewApi;
       ) : (
         <>
           <WeightedNose meId={me.id} members={members} tastes={d.tastes} idx={d.idx} rows={d.rows} v={d.v} />
-          <Picks api={api} members={members} tastes={d.tastes} v={d.v} exclude={d.allRows} nameOf={nameOf} />
+          <Picks api={api} members={members} tastes={d.tastes} v={d.v} exclude={d.allRows} nameOf={nameOf} wants={wants} />
           <BlindSpots api={api} v={d.v} roomRows={d.roomRows} exclude={d.allRows} />
         </>
       )}
@@ -242,8 +246,8 @@ function TagLine({ x }: { x: WeightedTag }) {
 
 // ---------------------------------------------------------------------------
 
-function Picks({ api, members, tastes, v, exclude, nameOf }: {
-  api: ViewApi; members: Member[]; tastes: PersonTaste[]; v: TagVectors; exclude: number[]; nameOf: (id: string) => string;
+function Picks({ api, members, tastes, v, exclude, nameOf, wants }: {
+  api: ViewApi; members: Member[]; tastes: PersonTaste[]; v: TagVectors; exclude: number[]; nameOf: (id: string) => string; wants?: WantTools;
 }) {
   const me = api.me!;
   const counted = tastes.filter((x) => x.bottles >= MIN_PERSON);
@@ -271,7 +275,7 @@ function Picks({ api, members, tastes, v, exclude, nameOf }: {
       ) : (
         <>
           <ul className="pick-list">
-            {shown.map((r) => <PickCard key={r.row} rec={r} api={api} v={v} audience={audience} nameOf={nameOf} />)}
+            {shown.map((r) => <PickCard key={r.row} rec={r} api={api} v={v} audience={audience} nameOf={nameOf} wants={wants} />)}
           </ul>
           {recs.length > 6 && (
             <button className="btn btn-ghost btn-sm" onClick={() => setMore(!more)} aria-expanded={more}>
@@ -290,7 +294,9 @@ function Picks({ api, members, tastes, v, exclude, nameOf }: {
   );
 }
 
-function PickCard({ rec, api, v, audience, nameOf }: { rec: Recommendation; api: ViewApi; v: TagVectors; audience: Audience; nameOf: (id: string) => string }) {
+function PickCard({ rec, api, v, audience, nameOf, wants }: {
+  rec: Recommendation; api: ViewApi; v: TagVectors; audience: Audience; nameOf: (id: string) => string; wants?: WantTools;
+}) {
   const t = v.table;
   const r = rec.row;
   const fid = t.id[r];
@@ -298,8 +304,10 @@ function PickCard({ rec, api, v, audience, nameOf }: { rec: Recommendation; api:
   const meId = api.me!.id;
   const notes: string[] = [];
   for (let i = t.noteStart[r]; i < t.noteStart[r + 1] && notes.length < 4; i++) notes.push(t.notes[t.noteId[i]]);
+  const target = { kind: 'fid' as const, fid, name: t.name[r], house: t.brands[t.brand[r]] };
+  const onList = !!wants?.mine(target);
   return (
-    <li className="pick">
+    <li className={`pick ${onList ? 'is-on-list' : ''}`}>
       <div className="pick-head">
         <span className="pick-name">{t.name[r]}</span>
         <span className="pick-rating num" title={`${t.votes[r].toLocaleString()} ratings on Fragrantica`}>
@@ -308,6 +316,7 @@ function PickCard({ rec, api, v, audience, nameOf }: { rec: Recommendation; api:
       </div>
       <p className="small muted">
         {t.brands[t.brand[r]]}{t.year[r] ? ` · ${t.year[r]}` : ''}
+        {onList && <> <span className="pill pill-accent on-list">On your list</span></>}
       </p>
       <p className="pick-why">{whyText(rec, audience, (id) => nameOf(id), meId)}.</p>
       {rec.caution.length > 0 && (
@@ -319,6 +328,7 @@ function PickCard({ rec, api, v, audience, nameOf }: { rec: Recommendation; api:
       <div className="pick-actions">
         <Link className="btn btn-sm" to={`/r/${code}/add?fid=${fid}`}>Add to room</Link>
         <Link className="btn btn-ghost btn-sm" to={`/r/${code}/search?like=${fid}`}>Smells like…</Link>
+        {wants?.toggle(target)}
       </div>
     </li>
   );

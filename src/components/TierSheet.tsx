@@ -9,6 +9,7 @@ import { TIER_LABEL } from '../lib/tiers';
 import type { Fragrance, FragrancePatch, Tier } from '../lib/types';
 import FragranceForm from './FragranceForm';
 import { ConfirmButton, TierLetter, useModal } from './ui';
+import { useWantTools } from './WantToggle';
 
 function TagRow({ label, tags }: { label: string; tags: string[] }) {
   if (tags.length === 0) return null;
@@ -60,6 +61,13 @@ function SmellsLike({ code, fragrance, onGo }: { code: string; fragrance: Fragra
       Smells like…
     </Link>
   );
+}
+
+/** "Want to smell" for a bottle you haven't ranked; ranking it takes it off your list. */
+function WantThis({ api, fragrance }: { api: RoomApi; fragrance: Fragrance }) {
+  const { catalog } = useCatalog();
+  const tools = useWantTools(api, catalog, peekProfiles());
+  return <>{tools.toggle({ kind: 'bottle', fragrance_id: fragrance.id, name: fragrance.name, house: fragrance.house })}</>;
 }
 
 /** Bottom sheet on mobile, centered dialog on desktop. */
@@ -145,6 +153,7 @@ export default function TierSheet({ api, fragrance, onClose }: { api: RoomApi; f
           <>
             <FragranceDetails fragrance={fragrance} onEdit={() => setEditing(true)} />
             {api.room && <SmellsLike code={api.room.code} fragrance={fragrance} onGo={onClose} />}
+            {mine === null && <WantThis api={api} fragrance={fragrance} />}
 
             <div className="tier-buttons">
               {TIERS.map((t) => (

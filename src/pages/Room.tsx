@@ -7,6 +7,7 @@ import MyTiers from '../components/MyTiers';
 import Overlap from '../components/Overlap';
 import Search from '../components/Search';
 import TierSheet from '../components/TierSheet';
+import WantToSmell from '../components/WantToSmell';
 import { CopyButton, useDocumentTitle } from '../components/ui';
 import { signOut } from '../hooks/useAuth';
 import { useRoom, type Notice, type RoomApi, type SaveStatus } from '../hooks/useRoom';
@@ -39,7 +40,7 @@ export default function RoomPage({ user }: { user: User }) {
   return <RoomView api={api} />;
 }
 
-const SECTION_TITLE: Record<string, string> = { overlap: 'Overlap', search: 'Search', add: 'Add', members: 'Members' };
+const SECTION_TITLE: Record<string, string> = { overlap: 'Overlap', search: 'Search', wants: 'Want to smell', add: 'Add', members: 'Members' };
 
 function roomTitle(api: RoomApi, pathname: string) {
   if (api.status === 'loading') return undefined;
@@ -95,6 +96,10 @@ function RoomView({ api }: { api: RoomApi }) {
           <NavLink end to={base} className="tab">My tiers</NavLink>
           <NavLink to={`${base}/overlap`} className="tab">Overlap</NavLink>
           <NavLink to={`${base}/search`} className="tab">Search</NavLink>
+          <NavLink to={`${base}/wants`} className="tab">
+            <span className="tab-long">Want to smell</span>
+            <span className="tab-short" aria-hidden>To smell</span>
+          </NavLink>
           <NavLink to={`${base}/add`} className="tab">Add</NavLink>
           <NavLink to={`${base}/members`} className="tab">Members</NavLink>
         </nav>
@@ -106,6 +111,7 @@ function RoomView({ api }: { api: RoomApi }) {
         <Route index element={<MyTiers api={api} onOpen={setOpenId} />} />
         <Route path="overlap" element={<Overlap api={api} onOpen={setOpenId} />} />
         <Route path="search" element={<Search api={api} />} />
+        <Route path="wants" element={<WantToSmell api={api} onOpen={setOpenId} />} />
         <Route path="notes" element={<NotesRedirect base={base} />} />
         <Route path="add" element={<AddFragrance api={api} onOpen={setOpenId} />} />
         <Route path="members" element={<MembersPanel api={api} />} />

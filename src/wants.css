@@ -1,0 +1,86 @@
+/* ---------- Want to smell ---------- */
+
+/* Phone tab bar: six tabs share ~53px each at 320px, so this tab says "To smell" there.
+   The full label stays the accessible name. */
+.tab-short { display: none; }
+@media not all and (hover: hover) and (pointer: fine) {
+  .tab { padding: 0 2px; min-width: 0; font-size: 13px; }
+  .tab-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tab-short { display: inline; }
+}
+@media (max-width: 380px) {
+  .tab { font-size: 12px; }
+}
+/* Mouse and keyboard: the tabs sit under the title and wrap rather than overflow a narrow window. */
+@media (hover: hover) and (pointer: fine) {
+  .tabs { flex-wrap: wrap; column-gap: 24px; row-gap: 0; }
+}
+
+/* The toggle: a quiet pill that fills in once the perfume is on your list. */
+.want-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.want-toggle:hover { border-color: var(--accent); }
+.want-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+}
+.want-toggle[aria-busy='true'] { opacity: 0.6; cursor: progress; }
+.want-mark { font-weight: 600; width: 1em; text-align: center; }
+/* In search rows, it sits with text links: same height as them. */
+.sr-actions .want-toggle { min-height: 32px; padding: 0 10px; align-self: center; }
+.sheet .want-toggle { justify-self: start; }
+
+.on-list { font-size: 12px; }
+
+/* The two lists */
+.want-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@media (min-width: 640px) { .want-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.want {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.want-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.want-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.want-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.want-open:hover { text-decoration-color: var(--accent); }
+.want-count { margin-left: auto; align-self: center; }
+.want-ranked { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; color: var(--ink); }
+.want-rank { display: inline-flex; align-items: center; gap: 4px; white-space: pre; }
+.want-also, .want-who { color: var(--ink-2); }
+.want-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.want-remove { margin-left: auto; }
+.want-empty-links { justify-content: center; }

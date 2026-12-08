@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCatalog } from '../hooks/useCatalog';
 import { useProfiles } from '../hooks/useProfiles';
@@ -32,6 +32,7 @@ import {
 import type { SimilarHit } from '../lib/similar';
 import Combobox from './Combobox';
 import { Empty, TierLetter } from './ui';
+import { useWantTools } from './WantToggle';
 
 // Everything from the table is scraped third-party text: it is only ever rendered as React text,
 // and Fragrantica links are built from the numeric id and slug (fragranticaUrl).
@@ -53,6 +54,22 @@ export default function Search({ api }: { api: RoomApi }) {
   const marks = useMemo(
     () => (profiles ? roomMarks(api.fragrances, api.rankings, api.members, (f) => rowForBottle(catalog, profiles, f)) : new Map<number, RoomMark[]>()),
     [profiles, catalog, api.fragrances, api.rankings, api.members],
+  );
+
+  // "Want to smell" per row: the room bottle when one stands for the row, else the perfume itself.
+  const tools = useWantTools(api, catalog, profiles);
+  const want = useCallback(
+    (row: number) => {
+      const t = profiles!.table;
+      const fid = t.id[row];
+      const bottle = api.fragrances.find((f) => f.id === tools.idx.bottleByFid.get(fid));
+      return tools.toggle(
+        bottle
+          ? { kind: 'bottle', fragrance_id: bottle.id, name: bottle.name, house: bottle.house }
+          : { kind: 'fid', fid, name: t.name[row], house: t.brands[t.brand[row]] },
+      );
+    },
+    [profiles, api.fragrances, tools],
   );
 
   // ?bottle=<room bottle id> (from a bottle's sheet before the table was loaded) -> ?like=<fid>.
@@ -86,7 +103,7 @@ export default function Search({ api }: { api: RoomApi }) {
       </Empty>
     );
   }
-  return <SearchView profiles={profiles} code={code} marks={marks} />;
+  return <SearchView profiles={profiles} code={code} marks={marks} want={want} />;
 }
 
 function SearchLoading() {
@@ -107,7 +124,7 @@ function SearchLoading() {
 }
 
 /** Everything below the loader, driven by the URL alone. Exported for tests. */
-export function SearchView({ profiles, code, marks }: { profiles: Profiles; code: string; marks: Map<number, RoomMark[]> }) {
+export function SearchView({ profiles, code, marks, want }: { profiles: Profiles; code: string; marks: Map<number, RoomMark[]>; want?: (row: number) => ReactNode }) {
   const t = profiles.table;
   const [params, setParams] = useSearchParams();
   const state = useMemo(() => readSearchParams(params), [params]);
@@ -131,7 +148,7 @@ export function SearchView({ profiles, code, marks }: { profiles: Profiles; code
       <Conditions t={t} state={state} update={update} />
       <Filters t={t} state={state} update={update} />
       <SortBar t={t} state={state} result={result} update={update} />
-      <Results t={t} state={state} result={result} code={code} marks={marks} onMore={() => update({ show: state.show + PAGE }, true)} />
+      <Results t={t} state={state} result={result} code={code} marks={marks} want={want} onMore={() => update({ show: state.show + PAGE }, true)} />
       <Credit t={t} />
     </section>
   );
@@ -502,7 +519,7 @@ function SortBar({ t, state, result, update }: { t: ProfileTable; state: SearchS
 // Results
 // ---------------------------------------------------------------------------------------------
 
-function Results({ t, state, result, code, marks, onMore }: { t: ProfileTable; state: SearchState; result: SearchResult; code: string; marks: Map<number, RoomMark[]>; onMore: () => void }) {
+function Results({ t, state, result, code, marks, want, onMore }: { t: ProfileTable; state: SearchState; result: SearchResult; code: string; marks: Map<number, RoomMark[]>; want?: (row: number) => ReactNode; onMore: () => void }) {
   const shown = result.rows.slice(0, state.show);
   const bars = useMemo(() => barSpecs(t, state, result.sort), [t, state, result.sort]);
   if (!result.rows.length) {
@@ -522,7 +539,7 @@ function Results({ t, state, result, code, marks, onMore }: { t: ProfileTable; s
       </p>
       <ol className="search-list">
         {shown.map((row, i) => (
-          <ResultRow key={row} t={t} row={row} rank={i + 1} code={code} bars={bars} marks={marks.get(row)} hit={result.similar?.get(row)} />
+          <ResultRow key={row} t={t} row={row} rank={i + 1} code={code} bars={bars} marks={marks.get(row)} hit={result.similar?.get(row)} want={want} />
         ))}
       </ol>
       {result.rows.length > shown.length && (
@@ -569,7 +586,7 @@ function barSpecs(t: ProfileTable, s: SearchState, sort: SortKey): BarSpec[] {
 
 const two = (v: number) => (v / 100).toFixed(1);
 
-const ResultRow = memo(function ResultRow({ t, row, rank, code, bars, marks, hit }: { t: ProfileTable; row: number; rank: number; code: string; bars: BarSpec[]; marks?: RoomMark[]; hit?: SimilarHit }) {
+const ResultRow = memo(function ResultRow({ t, row, rank, code, bars, marks, hit, want }: { t: ProfileTable; row: number; rank: number; code: string; bars: BarSpec[]; marks?: RoomMark[]; hit?: SimilarHit; want?: (row: number) => ReactNode }) {
   const fid = t.id[row];
   const url = safeHttpsUrl(fragranticaUrl(t, row));
   const g = t.gender[row];
@@ -620,6 +637,7 @@ const ResultRow = memo(function ResultRow({ t, row, rank, code, bars, marks, hit
         <div className="sr-actions small">
           <Link to={`/r/${code}/search?like=${fid}`}>Smells like…</Link>
           <Link to={`/r/${code}/add?fid=${fid}`}>Add to room</Link>
+          {want?.(row)}
           {url && <a href={url} target="_blank" rel="noopener noreferrer">Fragrantica <span aria-hidden>↗</span><span className="sr-only">(opens in a new tab)</span></a>}
         </div>
       </div>

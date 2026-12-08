@@ -11,10 +11,10 @@ const read = <T,>(name: string) => JSON.parse(readFileSync(new URL(`../lib/__fix
 const profiles = decodeProfiles(read<ProfileCoreFile>('table-core-fixture.json'), read<ProfileCompositionFile>('table-composition-fixture.json'));
 const t = profiles.table;
 
-function render(query: string, marks = new Map<number, RoomMark[]>()) {
+function render(query: string, marks = new Map<number, RoomMark[]>(), want?: (row: number) => React.ReactNode) {
   return renderToStaticMarkup(
     <StaticRouter location={`/r/ABC123/search${query ? `?${query}` : ''}`}>
-      <SearchView profiles={profiles} code="ABC123" marks={marks} />
+      <SearchView profiles={profiles} code="ABC123" marks={marks} want={want} />
     </StaticRouter>,
   );
 }
@@ -50,6 +50,11 @@ describe('SearchView', () => {
     expect(html).toContain('Smells like Café Atlas');
     expect(html.indexOf('Community says it smells like it')).toBeLessThan(html.indexOf('Similar notes'));
     expect(html).toContain('Smells-like match');
+  });
+
+  it('puts the want-to-smell toggle with each row’s actions', () => {
+    const html = render('q=cafe atlas', undefined, (row) => <button data-want={t.id[row]}>Want</button>);
+    expect(html).toMatch(/Add to room<\/a><button data-want="900004">/);
   });
 
   it('marks who in the room ranked a perfume', () => {
