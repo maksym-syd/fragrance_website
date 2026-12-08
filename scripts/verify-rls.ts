@@ -51,8 +51,10 @@ async function main() {
       .single();
     if (fErr) throw fErr;
     await owner.from('rankings').insert({ room_id: room.id, member_id: me!.id, fragrance_id: frag.id, tier: 'S' });
+    const { error: wErr } = await owner.from('wants').insert({ room_id: room.id, member_id: me!.id, fid: 1, name: 'Want', house: 'Test' });
+    if (wErr) throw wErr;
 
-    for (const table of ['fragrances', 'rankings', 'members', 'invites'] as const) {
+    for (const table of ['fragrances', 'rankings', 'members', 'invites', 'wants'] as const) {
       const { data, error } = await outsider.from(table).select('*').eq('room_id', room.id);
       check(`outsider cannot read ${table}`, !error && data!.length === 0, error?.message ?? `${data!.length} rows`);
     }
@@ -68,6 +70,10 @@ async function main() {
     await outsider.from('rankings').delete().eq('room_id', room.id);
     const { data: still } = await owner.from('rankings').select('*').eq('room_id', room.id);
     check("outsider cannot delete the owner's rankings", still!.length === 1);
+    const wantAdd = await outsider.from('wants').insert({ room_id: room.id, member_id: me!.id, fid: 2, name: 'X', house: 'Y' });
+    check('outsider cannot add to a want list', !!wantAdd.error, wantAdd.error?.message);
+    const link = await outsider.rpc('link_wants', { p_room: room.id, p_fragrance: frag.id, p_fid: 1 });
+    check('outsider cannot link wants', !!link.error, link.error?.message);
 
     const anon = createClient(url, anonKey, { auth: { persistSession: false } });
     const anonRead = await anon.from('fragrances').select('*').eq('room_id', room.id);
@@ -78,6 +84,12 @@ async function main() {
     check('after invite: can join', !joined.error, joined.error?.message);
     const { data: visible } = await outsider.from('fragrances').select('*').eq('room_id', room.id);
     check('after invite: can read fragrances', visible!.length === 1);
+    const { data: theirWants } = await outsider.from('wants').select('*').eq('room_id', room.id);
+    check("after invite: can read the owner's want list", theirWants?.length === 1);
+    const wantDel = await outsider.from('wants').delete().eq('room_id', room.id).select('id');
+    check("member cannot remove the owner's wants", !!wantDel.error || wantDel.data!.length === 0, wantDel.error?.message);
+    const wantUpd = await outsider.from('wants').update({ name: 'Hijacked' }).eq('room_id', room.id).select('id');
+    check('member cannot update wants', !!wantUpd.error || wantUpd.data!.length === 0, wantUpd.error?.message);
 
     await owner.from('invites').delete().eq('room_id', room.id).eq('email', outsiderUser.email!);
     const { data: revoked } = await outsider.from('fragrances').select('*').eq('room_id', room.id);
