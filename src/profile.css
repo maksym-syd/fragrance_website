@@ -1,14 +1,6 @@
 /* ---------- Member profiles ---------- */
 
-/* A member's name wherever it's shown: reads as the name, underlines on hover. */
-.member-link {
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-.member-link:hover { color: var(--accent); text-decoration-color: var(--accent); }
+/* Member names in table headers: shrink with the column (the base .member-link style is in shelf.css). */
 th .member-link { display: block; overflow: hidden; text-overflow: ellipsis; }
 
 /* "You" in the room header: your own profile. */

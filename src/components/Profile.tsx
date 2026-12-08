@@ -7,7 +7,6 @@ import { indexRankings } from '../lib/overlap';
 import { BIO_MAX, OWNED_LABEL, type OwnedKind, type ShelfTarget, type Wear } from '../lib/profile';
 import {
   bottleOf,
-  cleanBio,
   countsLine,
   initialOf,
   profileCounts,
@@ -19,9 +18,9 @@ import {
   type ShelfItem,
   type SignatureOption,
 } from '../lib/profile-view';
+import type { Member } from '../lib/types';
 import { groupWants, myWants, wantsIndex, type WantsIndex } from '../lib/wants-view';
 import Combobox from './Combobox';
-import { profileApi, type ProfileApi, type ProfileMember } from './profile-api';
 import { Empty, TierLetter } from './ui';
 import { bottleFid } from './WantToggle';
 import YourNose from './YourNose';
@@ -34,7 +33,7 @@ const HISTORY_STEP = 6;
  * they want to try. Your own profile can edit the bio and signature scent and remove your entries.
  */
 export default function Profile({
-  api: roomApi,
+  api,
   memberId,
   onOpen,
   now,
@@ -45,7 +44,6 @@ export default function Profile({
   /** For tests. Defaults to the time of each render. */
   now?: Date;
 }) {
-  const api = profileApi(roomApi);
   const { catalog } = useCatalog();
   const code = api.room!.code;
   const member = api.members.find((m) => m.id === memberId);
@@ -83,9 +81,9 @@ export default function Profile({
 }
 
 interface Ctx {
-  api: ProfileApi;
+  api: RoomApi;
   idx: WantsIndex;
-  member: ProfileMember;
+  member: Member;
   isMe: boolean;
   name: string;
   code: string;
@@ -175,8 +173,8 @@ function ProfileEditor({
   idx,
   onDone,
 }: {
-  api: ProfileApi;
-  member: ProfileMember;
+  api: RoomApi;
+  member: Member;
   catalog: Catalog | null;
   idx: WantsIndex;
   onDone: () => void;
@@ -195,7 +193,7 @@ function ProfileEditor({
     e.preventDefault();
     setBusy(true);
     setError('');
-    const res = await api.updateProfile({ bio: cleanBio(bio), signature });
+    const res = await api.updateProfile({ bio, signature });
     setBusy(false);
     if (res.ok) onDone();
     else setError(res.message ?? 'Couldn’t save your profile');

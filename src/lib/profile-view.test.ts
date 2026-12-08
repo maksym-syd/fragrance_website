@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalog, type CatalogEntry } from './catalog';
 import type { Owned, Wear } from './profile';
 import {
-  cleanBio,
   countsLine,
   dayKey,
   dayLabel,
@@ -75,7 +74,7 @@ describe('wearHistory', () => {
       wear('dana', '2026-12-09T08:00:00Z'),
       wear('me', '2026-12-09T08:00:00Z', { name: 'T1' }),
       wear('me', '2026-12-07T18:00:00Z', { name: 'B' }),
-      wear('me', '2026-12-09T09:00:00Z', { name: 'T2' }),
+      wear('me', '2026-12-09T09:00:00+00:00', { name: 'T2' }), // as the server writes it
     ];
     const h = wearHistory(wears, 'me', now, Infinity, 'UTC');
     expect(h.today.map((w) => w.name)).toEqual(['T2', 'T1']);
@@ -162,7 +161,7 @@ describe('shelf', () => {
 });
 
 describe('header helpers', () => {
-  it('initial, signature and bio', () => {
+  it('initial and signature', () => {
     expect(initialOf('  émile')).toBe('É');
     expect(initialOf('')).toBe('?');
     expect(signatureOf({ signature_fid: null, signature_fragrance_id: null })).toBeNull();
@@ -170,8 +169,6 @@ describe('header helpers', () => {
       kind: 'bottle', fragrance_id: 'b1', name: 'A', house: 'B',
     });
     expect(signatureOf({ signature_fid: 5, signature_name: 'A', signature_house: 'B' })).toEqual({ kind: 'fid', fid: 5, name: 'A', house: 'B' });
-    expect(cleanBio('   ')).toBeNull();
-    expect(cleanBio(' hi ')).toBe('hi');
   });
 });
 

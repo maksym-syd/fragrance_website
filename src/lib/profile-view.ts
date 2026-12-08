@@ -4,6 +4,7 @@ import { searchCatalog, type Catalog } from './catalog';
 import { OWNED_KINDS, type MemberProfileFields, type Owned, type OwnedKind, type ShelfTarget, type Wear } from './profile';
 import type { Tier } from './overlap';
 import { fold } from './reference';
+import { sortWears } from './shelfState';
 import type { Want } from './wants';
 import { wantKey, type WantsIndex } from './wants-view';
 
@@ -65,9 +66,8 @@ export interface WearHistory {
  */
 export function wearHistory(wears: Wear[], memberId: string, now: Date, limit = Infinity, timeZone?: string): WearHistory {
   const todayKey = dayKey(now, timeZone);
-  const mine = wears
-    .filter((w) => w.member_id === memberId)
-    .sort((a, b) => b.worn_at.localeCompare(a.worn_at));
+  // sortWears compares instants: the server writes "…+00:00", the client "…Z".
+  const mine = sortWears(wears.filter((w) => w.member_id === memberId));
   const today: Wear[] = [];
   const days: WearDay[] = [];
   let shown = 0;
@@ -206,12 +206,6 @@ export function signatureOf(m: Partial<MemberProfileFields>): ShelfTarget | null
   if (m.signature_fragrance_id) return { kind: 'bottle', fragrance_id: m.signature_fragrance_id, name, house };
   if (m.signature_fid != null) return { kind: 'fid', fid: m.signature_fid, name, house };
   return null;
-}
-
-/** What the bio editor saves: trimmed, and null when empty. */
-export function cleanBio(bio: string): string | null {
-  const t = bio.trim();
-  return t ? t : null;
 }
 
 // ---------- signature picker ----------
