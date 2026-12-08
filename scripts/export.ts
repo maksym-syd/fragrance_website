@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TIER_VALUE } from '../src/lib/overlap';
 import { serviceClient } from './env';
+import { isMissingTable } from './lib/backup';
 
 type Row = Record<string, string | number | null | undefined>;
 
@@ -27,7 +28,7 @@ async function all<T>(admin: ReturnType<typeof serviceClient>['admin'], table: s
     let q = admin.from(table).select('*').range(from, from + 999);
     if (roomIds) q = q.in(table === 'rooms' ? 'id' : 'room_id', roomIds);
     const { data, error } = await q;
-    if (error) throw new Error(`${table}: ${error.message}`);
+    if (error) throw Object.assign(new Error(`${table}: ${error.message}`), { code: error.code });
     out.push(...(data as T[]));
     if (data.length < 1000) return out;
   }
@@ -41,6 +42,7 @@ interface Fragrance {
   added_by: string | null; created_at: string;
 }
 interface Ranking { room_id: string; member_id: string; fragrance_id: string; tier: keyof typeof TIER_VALUE; updated_at: string }
+interface Want { room_id: string; member_id: string; fid: number | null; fragrance_id: string | null; name: string; house: string; created_at: string }
 
 const details = (f: Fragrance) => ({
   perfumers: f.perfumers.join('; '),
@@ -62,10 +64,15 @@ async function main() {
     return;
   }
   const ids = rooms.map((r) => r.id);
-  const [members, fragrances, rankings] = await Promise.all([
+  const [members, fragrances, rankings, wants] = await Promise.all([
     all<Member>(admin, 'members', ids),
     all<Fragrance>(admin, 'fragrances', ids),
     all<Ranking>(admin, 'rankings', ids),
+    // null: no wants table yet (migration 007 not applied).
+    all<Want>(admin, 'wants', ids).catch((e: Error & { code?: string }) => {
+      if (isMissingTable(e)) return null;
+      throw e;
+    }),
   ]);
 
   const roomBy = new Map(rooms.map((r) => [r.id, r]));
@@ -119,7 +126,18 @@ async function main() {
     joined_at: m.joined_at,
   }));
 
-  // 4. Wide matrix per room: fragrance rows x member columns, score −2…+2 (S +2 … D −2; blank = not rated).
+  // 4. Want-to-smell lists. `in_room` names the room bottle the entry points at, if any.
+  const wantRows = (wants ?? []).map((w) => ({
+    room_code: roomBy.get(w.room_id)!.code,
+    member: memberBy.get(w.member_id)?.display_name,
+    name: w.name,
+    house: w.house,
+    fragrantica_id: w.fid,
+    in_room: w.fragrance_id ? fragBy.get(w.fragrance_id)?.name : null,
+    added_at: w.created_at,
+  })).sort((a, b) => `${a.room_code}${a.member}${a.name}`.localeCompare(`${b.room_code}${b.member}${b.name}`));
+
+  // 5. Wide matrix per room: fragrance rows x member columns, score −2…+2 (S +2 … D −2; blank = not rated).
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const dir = join('exports', stamp);
   mkdirSync(dir, { recursive: true });
@@ -138,10 +156,12 @@ async function main() {
 
   writeFileSync(join(dir, 'rankings.csv'), csv(rankingRows, ['room_code', 'room_name', 'member', 'fragrance', 'house', 'concentration', 'notes', ...DETAIL_COLUMNS, 'tier', 'score', 'updated_at']));
   writeFileSync(join(dir, 'fragrances.csv'), csv(fragRows, ['room_code', 'fragrance', 'house', 'concentration', 'notes', ...DETAIL_COLUMNS, 'ratings', 'avg_score', 'min_score', 'max_score', 'added_by', 'added_at']));
+  if (wants) writeFileSync(join(dir, 'wants.csv'), csv(wantRows, ['room_code', 'member', 'name', 'house', 'fragrantica_id', 'in_room', 'added_at']));
+  else console.log('wants: skipped, the table does not exist yet (migration 007 not applied)');
   writeFileSync(join(dir, 'members.csv'), csv(memberRows, ['room_code', 'member', 'email', 'ratings', 'joined_at']));
   writeFileSync(join(dir, 'rooms.csv'), csv(rooms.map((r) => ({ ...r, join_by_code: String(r.join_by_code) })), ['code', 'name', 'join_by_code', 'created_at']));
 
-  console.log(`Exported ${rooms.length} room(s), ${members.length} members, ${fragrances.length} fragrances, ${rankings.length} ratings`);
+  console.log(`Exported ${rooms.length} room(s), ${members.length} members, ${fragrances.length} fragrances, ${rankings.length} ratings, ${wants?.length ?? 0} want-to-smell entries`);
   console.log(`-> ${dir}/`);
 }
 
