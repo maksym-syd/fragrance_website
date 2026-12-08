@@ -35,6 +35,8 @@ export interface TailStats {
   malformed: number;
   badSlug: number;
   notFragrance: number;
+  /** No notes and no year: too little to be useful as a bottle. */
+  empty: number;
   kept: number;
   withNotes: number;
   withYear: number;
@@ -48,7 +50,8 @@ const count = (s: string) => {
 
 /**
  * Every readable CSV row whose id is not in `tableIds`, minus products that aren't perfume (the
- * catalog's NON_FRAGRANCE_NAME rule: body and hair mists, aftershaves, deodorants…).
+ * catalog's NON_FRAGRANCE_NAME rule: body and hair mists, aftershaves, deodorants…) and rows with
+ * neither notes nor a year.
  */
 export function readLongTail(csv: string[][], tableIds: Set<number>): { rows: TailRow[]; stats: TailStats } {
   const [header, ...raw] = csv;
@@ -56,7 +59,7 @@ export function readLongTail(csv: string[][], tableIds: Set<number>): { rows: Ta
   for (const c of ['id', 'slug', 'name', 'brand', 'year', 'gender', 'vote_count', 'accords', 'notes_top', 'notes_middle', 'notes_base', 'notes_flat', 'perfumers']) {
     if (!col.has(c)) throw new Error(`perfumes.csv is missing the "${c}" column`);
   }
-  const stats: TailStats = { candidates: 0, malformed: 0, badSlug: 0, notFragrance: 0, kept: 0, withNotes: 0, withYear: 0 };
+  const stats: TailStats = { candidates: 0, malformed: 0, badSlug: 0, notFragrance: 0, empty: 0, kept: 0, withNotes: 0, withYear: 0 };
   const rows: TailRow[] = [];
   const seen = new Set<number>();
   for (const r of raw) {
@@ -87,7 +90,9 @@ export function readLongTail(csv: string[][], tableIds: Set<number>): { rows: Ta
         .map((a) => ({ name: cleanText(a.name).toLowerCase(), weight: a.weight }))
         .filter((a) => a.name && a.name.length <= MAX_TEXT)
         .sort((a, b) => b.weight - a.weight || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-      const year = count(get('year'));
+      const rawYear = count(get('year'));
+      const year = rawYear >= 1700 && rawYear <= 2100 ? rawYear : 0;
+      if (!year && notes.every((n) => !n.length)) { stats.empty++; continue; }
       const { name, concentration } = splitConcentration(fullName);
       const cut = slug.indexOf('/');
       rows.push({
@@ -97,7 +102,7 @@ export function readLongTail(csv: string[][], tableIds: Set<number>): { rows: Ta
         brand,
         slugPrefix: slug.slice(0, cut),
         slugTail: slug.slice(cut + 1),
-        year: year >= 1700 && year <= 2100 ? year : 0,
+        year,
         gender: GENDER[get('gender').trim()] ?? -1,
         votes: count(get('vote_count')),
         notes,

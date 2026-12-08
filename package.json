@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench:search": "BENCH=1 vitest run src/lib/search.bench.test.ts",
+    "bench:catalog": "BENCH=1 vitest run src/lib/catalog.bench.test.ts",
     "test:watch": "vitest",
     "seed": "tsx scripts/seed.ts",
     "verify-rls": "tsx scripts/verify-rls.ts",

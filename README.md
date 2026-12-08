@@ -260,6 +260,7 @@ The Search tab (`/r/:code/search`; it replaced the Notes tab, and old `/notes` l
 - **Families** group spellings and varieties (Oud = Agarwood (Oud), Oud, Agarwood, Cambodian Oud, ...) without renaming anything: every original note name stays searchable. Search and For you derive them from the table at runtime (`familiesForTable` in `src/lib/families.ts`). Review them in `docs/notes-families.md`, regenerated from the built table by `npm run families-doc`, and correct them in the tables in `src/lib/families.ts`.
 - **Weight** is the dataset's 0–100 community-voted prominence, relative to the perfume's strongest note (100). There are no per-note vote counts.
 - **Scale check:** `npm run bench:search` times filters, sorts and "smells like" on a synthetic 56k-row table.
+- **Keystroke budget:** `npm run bench:catalog` checks that the Add form's catalog name search fits one 16 ms frame on the shipped catalog. Run it on its own: `npm test` keeps only a loose sanity bound (< 100 ms), because the parallel suite loads the CPU.
 
 ## Security notes
 - The anon key is public by design. RLS is what protects the data, and every table has it enabled with no access for signed-out users.

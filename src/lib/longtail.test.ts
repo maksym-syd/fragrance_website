@@ -50,8 +50,15 @@ describe('readLongTail', () => {
       r[header.indexOf('perfumers')] = perfumers;
       return r;
     };
-    const out = readLongTail([header, make(1, 'Velvet Body Mist'), make(2, 'Velvet Eau de Parfum', 'Givaudan|C. Nose')], new Set());
-    expect(out.stats.notFragrance).toBe(1);
+    const bare = make(3, 'Nothing Known');
+    for (const c of ['year', 'notes_top', 'notes_middle', 'notes_base', 'notes_flat']) bare[header.indexOf(c)] = '';
+    const yearOnly = [...bare];
+    yearOnly[header.indexOf('id')] = '4';
+    yearOnly[header.indexOf('year')] = '2026';
+    const out = readLongTail([header, make(1, 'Velvet Body Mist'), make(2, 'Velvet Eau de Parfum', 'Givaudan|C. Nose'), bare, yearOnly], new Set());
+    expect(out.stats).toMatchObject({ notFragrance: 1, empty: 1, kept: 2 });
+    expect(out.rows.map((r) => r.id)).toEqual([2, 4]); // a year alone is enough
+    out.rows.pop();
     expect(out.rows).toHaveLength(1);
     expect(out.rows[0]).toMatchObject({ name: 'Velvet', conc: 1, perfumers: ['C. Nose'] });
   });
