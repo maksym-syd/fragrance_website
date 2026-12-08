@@ -4,6 +4,7 @@ import { confidence, formatScore, MIN_COMMON, TIER_VALUE, TIERS, type PairMatch,
 import { AXIS, defaultFriend, versus, versusSummary } from '../lib/taste';
 import type { Fragrance, Member } from '../lib/types';
 import FragRow from './FragRow';
+import MemberLink from './MemberLink';
 import { SectionHead } from './ui';
 
 const axisLabel = (t: Tier) => `${t} ${formatScore(TIER_VALUE[t])}`;
@@ -91,14 +92,14 @@ export default function VersusChart({
       {v.common < MIN_COMMON ? (
         <div className="nose-card">
           <p className="muted">
-            You and {name} have ranked {v.common === 0 ? 'none of the same bottles' : 'only 1 bottle in common'} so far.
+            You and <MemberLink member={friend} /> have ranked {v.common === 0 ? 'none of the same bottles' : 'only 1 bottle in common'} so far.
             The chart needs {MIN_COMMON}+. <Link to=".." className="btn-link">Rank fragrances</Link>
           </p>
         </div>
       ) : (
         <div className="nose-card stack-sm">
           <p className="small muted num">
-            {pair?.score != null && <>{pair.score}% match · </>}
+            <MemberLink member={friend} /> · {pair?.score != null && <>{pair.score}% match · </>}
             {v.common} shared · <span className={`conf conf-${confidence(v.common)}`}>{confidence(v.common)}</span>
           </p>
           <p className="vs-summary">{versusSummary(v, name, nameOfFrag)}</p>

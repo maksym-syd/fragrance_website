@@ -4,6 +4,7 @@ import type { RoomApi } from '../hooks/useRoom';
 import { isEmail, normalizeEmail } from '../lib/normalize';
 import { ROOM_DELETE_BLOCKED } from '../lib/roomState';
 import { roomLink } from '../lib/site';
+import MemberLink from './MemberLink';
 import { ConfirmButton, CopyButton } from './ui';
 
 export default function MembersPanel({ api }: { api: RoomApi }) {
@@ -38,7 +39,7 @@ export default function MembersPanel({ api }: { api: RoomApi }) {
                 <span className="avatar" aria-hidden>{m.display_name.slice(0, 1).toUpperCase()}</span>
                 <span className="member-text">
                   <span>
-                    {m.display_name}
+                    <MemberLink member={m} />
                     {m.id === me.id && <span className="muted"> (you)</span>}
                   </span>
                   {api.isOwner && <span className="muted small ellipsis">{m.email}</span>}

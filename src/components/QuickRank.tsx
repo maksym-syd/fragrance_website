@@ -5,6 +5,7 @@ import { pyramidLine } from '../lib/details';
 import { TIERS } from '../lib/overlap';
 import { TIER_LABEL } from '../lib/tiers';
 import type { Tier } from '../lib/types';
+import MemberLink from './MemberLink';
 import { boardFocusFallback, TierLetter, useModal } from './ui';
 
 type Step = { id: string; ranked: boolean };
@@ -131,7 +132,7 @@ export default function QuickRank({ api, onClose }: { api: RoomApi; onClose: () 
                 <div className="row-wrap">
                   {friends.map(({ m, tier }) => (
                     <span key={m.id} className="other-rank">
-                      <TierLetter tier={tier!} size="sm" /> {m.display_name}
+                      <TierLetter tier={tier!} size="sm" /> <MemberLink member={m} />
                     </span>
                   ))}
                 </div>
