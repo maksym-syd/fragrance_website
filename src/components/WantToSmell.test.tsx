@@ -13,7 +13,7 @@ const bottle = (id: string, name: string, house: string) => ({
 const want = (id: string, member_id: string, p: Partial<Want>, created_at: string): Want =>
   ({ id, room_id: 'r', member_id, fid: null, fragrance_id: null, name: '', house: '', created_at, ...p });
 
-function render(wants: Want[], members = [member('me', 'Max'), member('dana', 'Dana'), member('sam', 'Sam')], meId = 'me') {
+function render(wants: Want[], members = [member('me', 'Max'), member('dana', 'Dana'), member('sam', 'Sam')], meId = 'me', owned: object[] = []) {
   const api = {
     room: { id: 'r', code: 'ABC123', name: 'Room', owner_id: 'me', join_by_code: false, created_at: '' },
     me: members.find((m) => m.id === meId),
@@ -21,6 +21,7 @@ function render(wants: Want[], members = [member('me', 'Max'), member('dana', 'D
     fragrances: [bottle('b1', 'Aventus', 'Creed')],
     rankings: [{ room_id: 'r', member_id: 'dana', fragrance_id: 'b1', tier: 'A', updated_at: '' }],
     wants,
+    owned,
     wantFor: () => undefined,
     addWant: async () => ({ ok: true }),
     removeWant: async () => ({ ok: true }),
@@ -75,6 +76,18 @@ describe('WantToSmell', () => {
     const html = render([want('w1', 'dana', { fragrance_id: 'b1', name: 'Aventus', house: 'Creed' }, '2026-01-01')], undefined, 'dana');
     expect(text(html)).toContain('You ranked it A');
     expect(text(html)).toContain('Ranked · remove Aventus from list');
+  });
+
+  it('owners come before rankers, and names link to profiles', () => {
+    const own = (member_id: string, kind: string) => ({ id: `o-${member_id}`, room_id: 'r', member_id, fid: null, fragrance_id: 'b1', name: 'Aventus', house: 'Creed', kind, created_at: '' });
+    const html = render(
+      [want('w1', 'me', { fragrance_id: 'b1', name: 'Aventus', house: 'Creed' }, '2026-01-01')],
+      undefined, 'me', [own('sam', 'sample'), own('dana', 'bottle')],
+    );
+    // Dana ranked it A and owns a full bottle: listed once, as an owner.
+    expect(text(html)).toMatch(/Dana has a full bottle ?, Sam has a sample/);
+    expect(text(html)).not.toContain('Dana ranked it');
+    expect(html).toContain('/m/dana"');
   });
 
   it('a room of one says friends’ lists show up once they join', () => {

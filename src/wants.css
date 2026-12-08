@@ -78,8 +78,9 @@
 }
 .want-open:hover { text-decoration-color: var(--accent); }
 .want-count { margin-left: auto; align-self: center; }
-.want-ranked { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; color: var(--ink); }
-.want-rank { display: inline-flex; align-items: center; gap: 4px; white-space: pre; }
+/* Runs as a sentence, so a comma never starts a line. */
+.want-ranked { color: var(--ink); line-height: 1.9; }
+.want-rank .tier-letter { vertical-align: middle; margin-left: 2px; }
 .want-also, .want-who { color: var(--ink-2); }
 .want-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .want-remove { margin-left: auto; }

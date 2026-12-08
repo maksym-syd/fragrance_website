@@ -15,7 +15,8 @@ import {
 } from '../lib/taste-weighted';
 import type { Member } from '../lib/types';
 import { SectionHead } from './ui';
-import { useWantTools, type WantTools } from './WantToggle';
+import MemberLink from './MemberLink';
+import { useShelfTools, type ShelfTools } from './Shelf';
 
 /**
  * "For you": taste and picks from the Fragrantica table's exact note weights. Loads the table
@@ -25,7 +26,7 @@ import { useWantTools, type WantTools } from './WantToggle';
 export default function ForYou({ api }: { api: RoomApi }) {
   const { profiles, status, retry } = useProfiles(true);
   const { catalog, status: catalogStatus } = useCatalog();
-  const wants = useWantTools(api, catalog, profiles);
+  const wants = useShelfTools(api, catalog, profiles);
 
   if (status === 'missing') {
     return (
@@ -59,7 +60,7 @@ export default function ForYou({ api }: { api: RoomApi }) {
 type ViewApi = Pick<RoomApi, 'me' | 'members' | 'fragrances' | 'rankings' | 'room'>;
 
 export function ForYouView({ api, profiles, catalog, families, wants }: {
-  api: ViewApi; profiles: Profiles; catalog: Catalog | null; families: Family[]; wants?: WantTools;
+  api: ViewApi; profiles: Profiles; catalog: Catalog | null; families: Family[]; wants?: ShelfTools;
 }) {
   const me = api.me!;
   const members = useMemo(() => [me, ...api.members.filter((m) => m.id !== me.id)], [api.members, me]);
@@ -135,6 +136,11 @@ function WeightedNose({ meId, members, tastes, idx, rows, v }: {
   return (
     <section className="stack-sm">
       <SectionHead title="Your nose, weighted" hint={taste.bottles ? `${taste.bottles} matched` : undefined} />
+      {!isMe && (
+        <p className="small muted">
+          See <MemberLink member={person} />’s profile: what they own and wear.
+        </p>
+      )}
       {members.length > 1 && (
         <div className="seg seg-scroll" role="group" aria-label="Whose nose">
           {members.map((m) => (
@@ -247,7 +253,7 @@ function TagLine({ x }: { x: WeightedTag }) {
 // ---------------------------------------------------------------------------
 
 function Picks({ api, members, tastes, v, exclude, nameOf, wants }: {
-  api: ViewApi; members: Member[]; tastes: PersonTaste[]; v: TagVectors; exclude: number[]; nameOf: (id: string) => string; wants?: WantTools;
+  api: ViewApi; members: Member[]; tastes: PersonTaste[]; v: TagVectors; exclude: number[]; nameOf: (id: string) => string; wants?: ShelfTools;
 }) {
   const me = api.me!;
   const counted = tastes.filter((x) => x.bottles >= MIN_PERSON);
@@ -295,7 +301,7 @@ function Picks({ api, members, tastes, v, exclude, nameOf, wants }: {
 }
 
 function PickCard({ rec, api, v, audience, nameOf, wants }: {
-  rec: Recommendation; api: ViewApi; v: TagVectors; audience: Audience; nameOf: (id: string) => string; wants?: WantTools;
+  rec: Recommendation; api: ViewApi; v: TagVectors; audience: Audience; nameOf: (id: string) => string; wants?: ShelfTools;
 }) {
   const t = v.table;
   const r = rec.row;
@@ -305,9 +311,11 @@ function PickCard({ rec, api, v, audience, nameOf, wants }: {
   const notes: string[] = [];
   for (let i = t.noteStart[r]; i < t.noteStart[r + 1] && notes.length < 4; i++) notes.push(t.notes[t.noteId[i]]);
   const target = { kind: 'fid' as const, fid, name: t.name[r], house: t.brands[t.brand[r]] };
-  const onList = !!wants?.mine(target);
+  const shelf = wants?.state(target);
+  // Picks are perfumes nobody here has ranked, but they may already be mine or on my list.
+  const label = shelf?.owned ? 'In your collection' : shelf?.want ? 'On your list' : null;
   return (
-    <li className={`pick ${onList ? 'is-on-list' : ''}`}>
+    <li className={`pick ${label ? 'is-known' : ''}`}>
       <div className="pick-head">
         <span className="pick-name">{t.name[r]}</span>
         <span className="pick-rating num" title={`${t.votes[r].toLocaleString()} ratings on Fragrantica`}>
@@ -316,7 +324,7 @@ function PickCard({ rec, api, v, audience, nameOf, wants }: {
       </div>
       <p className="small muted">
         {t.brands[t.brand[r]]}{t.year[r] ? ` · ${t.year[r]}` : ''}
-        {onList && <> <span className="pill pill-accent on-list">On your list</span></>}
+        {label && <> <span className="pill pill-accent on-list">{label}</span></>}
       </p>
       <p className="pick-why">{whyText(rec, audience, (id) => nameOf(id), meId)}.</p>
       {rec.caution.length > 0 && (
@@ -328,7 +336,7 @@ function PickCard({ rec, api, v, audience, nameOf, wants }: {
       <div className="pick-actions">
         <Link className="btn btn-sm" to={`/r/${code}/add?fid=${fid}`}>Add to room</Link>
         <Link className="btn btn-ghost btn-sm" to={`/r/${code}/search?like=${fid}`}>Smells like…</Link>
-        {wants?.toggle(target)}
+        {wants?.control(target)}
       </div>
     </li>
   );

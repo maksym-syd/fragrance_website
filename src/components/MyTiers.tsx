@@ -16,6 +16,7 @@ import { TIER_LABEL } from '../lib/tiers';
 import type { Fragrance, Tier } from '../lib/types';
 import ExportButton from './ExportBoard';
 import QuickRank from './QuickRank';
+import TodayStrip from './TodayStrip';
 import { Empty } from './ui';
 
 const UNRANKED = 'unranked';
@@ -68,10 +69,13 @@ export default function MyTiers({ api, onOpen }: { api: RoomApi; onOpen: (id: st
 
   if (api.fragrances.length === 0) {
     return (
-      <Empty title="This room has no fragrances yet">
-        <p>Add a few you’ve tried. The quick-add list makes it fast.</p>
-        <Link to="add" className="btn btn-primary">Add fragrances</Link>
-      </Empty>
+      <div className="stack">
+        <TodayStrip api={api} onOpen={onOpen} />
+        <Empty title="This room has no fragrances yet">
+          <p>Add a few you’ve tried. The quick-add list makes it fast.</p>
+          <Link to="add" className="btn btn-primary">Add fragrances</Link>
+        </Empty>
+      </div>
     );
   }
 
@@ -119,6 +123,7 @@ export default function MyTiers({ api, onOpen }: { api: RoomApi; onOpen: (id: st
 
   return (
     <div className="stack board">
+      <TodayStrip api={api} onOpen={onOpen} />
       <div className="board-tools">
         <div className="toolbar">
           <p className="small num">

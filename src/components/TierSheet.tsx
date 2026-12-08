@@ -9,7 +9,9 @@ import { TIER_LABEL } from '../lib/tiers';
 import type { Fragrance, FragrancePatch, Tier } from '../lib/types';
 import FragranceForm from './FragranceForm';
 import { ConfirmButton, TierLetter, useModal } from './ui';
-import { useWantTools } from './WantToggle';
+import { ownersByKey, OWNS_TEXT } from '../lib/shelf';
+import MemberLink from './MemberLink';
+import { useShelfTools } from './Shelf';
 
 function TagRow({ label, tags }: { label: string; tags: string[] }) {
   if (tags.length === 0) return null;
@@ -63,11 +65,30 @@ function SmellsLike({ code, fragrance, onGo }: { code: string; fragrance: Fragra
   );
 }
 
-/** "Want to smell" for a bottle you haven't ranked; ranking it takes it off your list. */
-function WantThis({ api, fragrance }: { api: RoomApi; fragrance: Fragrance }) {
+/**
+ * The shelf for this bottle: Want to smell while you haven't ranked or got it (ranking takes it
+ * off your list), and always Have and Wearing today.
+ */
+function ShelfThis({ api, fragrance }: { api: RoomApi; fragrance: Fragrance }) {
   const { catalog } = useCatalog();
-  const tools = useWantTools(api, catalog, peekProfiles());
-  return <>{tools.toggle({ kind: 'bottle', fragrance_id: fragrance.id, name: fragrance.name, house: fragrance.house })}</>;
+  const tools = useShelfTools(api, catalog, peekProfiles());
+  const meId = api.me?.id;
+  const owners = (ownersByKey(tools.owned, tools.idx, api.members).get(`b:${fragrance.id}`) ?? []).filter((o) => o.memberId !== meId);
+  return (
+    <>
+      {owners.length > 0 && (
+        <p className="small shelf-owners">
+          {owners.map((o, i) => (
+            <span key={o.memberId}>
+              {i > 0 && ', '}
+              <MemberLink member={{ id: o.memberId, display_name: o.name }} /> has {OWNS_TEXT[o.kind]}
+            </span>
+          ))}
+        </p>
+      )}
+      {tools.control({ kind: 'bottle', fragrance_id: fragrance.id, name: fragrance.name, house: fragrance.house }, { inline: true })}
+    </>
+  );
 }
 
 /** Bottom sheet on mobile, centered dialog on desktop. */
@@ -153,7 +174,7 @@ export default function TierSheet({ api, fragrance, onClose }: { api: RoomApi; f
           <>
             <FragranceDetails fragrance={fragrance} onEdit={() => setEditing(true)} />
             {api.room && <SmellsLike code={api.room.code} fragrance={fragrance} onGo={onClose} />}
-            {mine === null && <WantThis api={api} fragrance={fragrance} />}
+            <ShelfThis api={api} fragrance={fragrance} />
 
             <div className="tier-buttons">
               {TIERS.map((t) => (
@@ -178,7 +199,7 @@ export default function TierSheet({ api, fragrance, onClose }: { api: RoomApi; f
                 <div className="row-wrap">
                   {others.map(({ m, tier }) => (
                     <span key={m.id} className="other-rank">
-                      <TierLetter tier={tier} size="sm" /> {m.display_name}
+                      <TierLetter tier={tier} size="sm" /> <MemberLink member={m} />
                     </span>
                   ))}
                 </div>

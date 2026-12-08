@@ -56,9 +56,12 @@ export function bottleFor(t: WantTarget, idx: WantsIndex): string | null {
 }
 
 /** My want for this perfume, however it was added (from the catalog or from the bottle). */
-export function findWant(wants: Want[], memberId: string, t: WantTarget, idx: WantsIndex): Want | undefined {
+/** A row (want, owned, wear) of `memberId` that points at the same perfume, however it was added. */
+export function findWant<R extends Pick<Want, 'id' | 'member_id' | 'fid' | 'fragrance_id'>>(
+  rows: R[], memberId: string, t: WantTarget, idx: WantsIndex,
+): R | undefined {
   const key = targetKey(t, idx);
-  return wants.find((w) => w.member_id === memberId && wantKey(w, idx) === key);
+  return rows.find((w) => w.member_id === memberId && wantKey(w, idx) === key);
 }
 
 interface RankingLike {

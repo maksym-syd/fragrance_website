@@ -32,7 +32,7 @@ import {
 import type { SimilarHit } from '../lib/similar';
 import Combobox from './Combobox';
 import { Empty, TierLetter } from './ui';
-import { useWantTools } from './WantToggle';
+import { useShelfTools } from './Shelf';
 
 // Everything from the table is scraped third-party text: it is only ever rendered as React text,
 // and Fragrantica links are built from the numeric id and slug (fragranticaUrl).
@@ -57,13 +57,13 @@ export default function Search({ api }: { api: RoomApi }) {
   );
 
   // "Want to smell" per row: the room bottle when one stands for the row, else the perfume itself.
-  const tools = useWantTools(api, catalog, profiles);
+  const tools = useShelfTools(api, catalog, profiles);
   const want = useCallback(
     (row: number) => {
       const t = profiles!.table;
       const fid = t.id[row];
       const bottle = api.fragrances.find((f) => f.id === tools.idx.bottleByFid.get(fid));
-      return tools.toggle(
+      return tools.control(
         bottle
           ? { kind: 'bottle', fragrance_id: bottle.id, name: bottle.name, house: bottle.house }
           : { kind: 'fid', fid, name: t.name[row], house: t.brands[t.brand[row]] },
