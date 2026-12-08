@@ -252,12 +252,12 @@ To rebuild, download both CSVs (kept out of git) and run `npm run build-catalog 
 
 ## Note index
 
-The Notes search reads static files in `public/notes/`: `index-<hash>.json` lists every note (spelled exactly as on Fragrantica) and every note family, and each note or family has its own file of perfumes ranked by how prominent that note is (community-voted weight, then votes). The format is in `src/lib/notes-format.ts`.
+The Search tab (`/r/:code/search`, which replaced the Notes tab; old `/notes` links redirect) reads the Fragrantica perfume table in `public/catalog/` (`src/lib/fragrantica-format.ts`) and derives note families from it at runtime with the same rules as the notes build (`src/lib/families.ts`). It no longer reads `public/notes/`, which stays for now: `index-<hash>.json` `index-<hash>.json` lists every note (spelled exactly as on Fragrantica) and every note family, and each note or family has its own file of perfumes ranked by how prominent that note is (community-voted weight, then votes). The format is in `src/lib/notes-format.ts`.
 
 To rebuild, download `perfumes.csv` from the [Fragrantica Perfumes Kaggle dataset](https://www.kaggle.com/datasets/ledecanteur/fragrantica-perfumes) (kept out of git) and run `npm run build-notes -- /path/to/perfumes.csv`. Same CSV, same bytes.
 
 - **What's in it:** perfumes with at least 20 votes and at least one voted note. Each file is **not** the complete list: a note file holds the top 300 perfumes for that note and a family file the top 1000. Rows are chosen by the note's weight, then votes (weight tops out at 100 for thousands of perfumes, so among ties the most-voted are kept), and shown by weight, then the matching accord's strength, then votes. The dataset has no per-note vote counts, only the 0–100 weight. Filters in the UI run on those rows. The caps are `DEFAULTS` in `scripts/lib/fragrantica.ts`.
-- **Families** group spellings and varieties (Oud = Agarwood (Oud), Oud, Agarwood, Cambodian Oud, ...) without renaming anything. Review them in `docs/notes-families.md` and correct them in the tables at the top of the families section of `scripts/lib/fragrantica.ts`.
+- **Families** group spellings and varieties (Oud = Agarwood (Oud), Oud, Agarwood, Cambodian Oud, ...) without renaming anything. Review them in `docs/notes-families.md` and correct them in the tables in `src/lib/families.ts` (shared by the notes build and Search).
 - **Licence:** these data files are CC BY-NC-SA 4.0 (see `public/notes/LICENSE.md`), unlike the MIT app code.
 
 ## Security notes

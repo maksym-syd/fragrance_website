@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useCatalog } from '../hooks/useCatalog';
 import type { RoomApi } from '../hooks/useRoom';
 import { draftFromFragrance, otherNotes } from '../lib/details';
+import { peekProfiles, rowForBottle } from '../lib/profiles';
 import { TIERS } from '../lib/overlap';
 import { TIER_LABEL } from '../lib/tiers';
 import type { Fragrance, FragrancePatch, Tier } from '../lib/types';
@@ -36,6 +39,26 @@ function FragranceDetails({ fragrance: f, onEdit }: { fragrance: Fragrance; onEd
         {hasAny ? 'Edit details' : 'Add details'}
       </button>
     </div>
+  );
+}
+
+/**
+ * "Smells like…" for a bottle. With the perfume table loaded, only when the bottle resolves to a
+ * row; before that, a link the Search tab resolves once it has loaded the table.
+ */
+function SmellsLike({ code, fragrance, onGo }: { code: string; fragrance: Fragrance; onGo: () => void }) {
+  const { catalog } = useCatalog();
+  const profiles = peekProfiles();
+  let to = `/r/${code}/search?bottle=${encodeURIComponent(fragrance.id)}`;
+  if (profiles) {
+    const row = rowForBottle(catalog, profiles, fragrance);
+    if (row === null) return null;
+    to = `/r/${code}/search?like=${profiles.table.id[row]}`;
+  }
+  return (
+    <Link className="btn-link small" to={to} onClick={onGo}>
+      Smells like…
+    </Link>
   );
 }
 
@@ -121,6 +144,7 @@ export default function TierSheet({ api, fragrance, onClose }: { api: RoomApi; f
         ) : (
           <>
             <FragranceDetails fragrance={fragrance} onEdit={() => setEditing(true)} />
+            {api.room && <SmellsLike code={api.room.code} fragrance={fragrance} onGo={onClose} />}
 
             <div className="tier-buttons">
               {TIERS.map((t) => (
