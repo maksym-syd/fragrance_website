@@ -35,7 +35,11 @@ async function all<T>(admin: ReturnType<typeof serviceClient>['admin'], table: s
 }
 
 interface Room { id: string; code: string; name: string; join_by_code: boolean; created_at: string }
-interface Member { id: string; room_id: string; email: string; display_name: string; joined_at: string }
+interface Member {
+  id: string; room_id: string; email: string; display_name: string; joined_at: string;
+  // Migration 008; absent on a database without it.
+  bio?: string | null; signature_name?: string | null; signature_house?: string | null; signature_fid?: number | null; signature_fragrance_id?: string | null;
+}
 interface Fragrance {
   id: string; room_id: string; name: string; house: string; concentration: string | null; notes: string[];
   perfumers: string[]; accords: string[]; notes_top: string[]; notes_heart: string[]; notes_base: string[]; release_year: number | null;
@@ -43,6 +47,8 @@ interface Fragrance {
 }
 interface Ranking { room_id: string; member_id: string; fragrance_id: string; tier: keyof typeof TIER_VALUE; updated_at: string }
 interface Want { room_id: string; member_id: string; fid: number | null; fragrance_id: string | null; name: string; house: string; created_at: string }
+interface Owned extends Want { kind: string }
+interface Wear { room_id: string; member_id: string; fid: number | null; fragrance_id: string | null; name: string; house: string; note: string | null; worn_at: string }
 
 const details = (f: Fragrance) => ({
   perfumers: f.perfumers.join('; '),
@@ -64,15 +70,19 @@ async function main() {
     return;
   }
   const ids = rooms.map((r) => r.id);
-  const [members, fragrances, rankings, wants] = await Promise.all([
+  // null: the table doesn't exist yet (wants: migration 007; owned, wears: 008).
+  const optional = <T,>(table: string) =>
+    all<T>(admin, table, ids).catch((e: Error & { code?: string }) => {
+      if (isMissingTable(e)) return null;
+      throw e;
+    });
+  const [members, fragrances, rankings, wants, owned, wears] = await Promise.all([
     all<Member>(admin, 'members', ids),
     all<Fragrance>(admin, 'fragrances', ids),
     all<Ranking>(admin, 'rankings', ids),
-    // null: no wants table yet (migration 007 not applied).
-    all<Want>(admin, 'wants', ids).catch((e: Error & { code?: string }) => {
-      if (isMissingTable(e)) return null;
-      throw e;
-    }),
+    optional<Want>('wants'),
+    optional<Owned>('owned'),
+    optional<Wear>('wears'),
   ]);
 
   const roomBy = new Map(rooms.map((r) => [r.id, r]));
@@ -124,6 +134,10 @@ async function main() {
     email: m.email,
     ratings: rankings.filter((r) => r.member_id === m.id).length,
     joined_at: m.joined_at,
+    bio: m.bio ?? null,
+    signature: m.signature_name ? `${m.signature_name} by ${m.signature_house}` : null,
+    owned: owned?.filter((o) => o.member_id === m.id).length ?? null,
+    wears: wears?.filter((w) => w.member_id === m.id).length ?? null,
   }));
 
   // 4. Want-to-smell lists. `in_room` names the room bottle the entry points at, if any.
@@ -136,6 +150,28 @@ async function main() {
     in_room: w.fragrance_id ? fragBy.get(w.fragrance_id)?.name : null,
     added_at: w.created_at,
   })).sort((a, b) => `${a.room_code}${a.member}${a.name}`.localeCompare(`${b.room_code}${b.member}${b.name}`));
+
+  // 4b. Collections and the wear diary (migration 008).
+  const ownedRows = (owned ?? []).map((o) => ({
+    room_code: roomBy.get(o.room_id)!.code,
+    member: memberBy.get(o.member_id)?.display_name,
+    name: o.name,
+    house: o.house,
+    kind: o.kind,
+    fragrantica_id: o.fid,
+    in_room: o.fragrance_id ? fragBy.get(o.fragrance_id)?.name : null,
+    added_at: o.created_at,
+  })).sort((a, b) => `${a.room_code}${a.member}${a.name}`.localeCompare(`${b.room_code}${b.member}${b.name}`));
+  const wearRows = (wears ?? []).map((w) => ({
+    room_code: roomBy.get(w.room_id)!.code,
+    member: memberBy.get(w.member_id)?.display_name,
+    name: w.name,
+    house: w.house,
+    note: w.note,
+    fragrantica_id: w.fid,
+    in_room: w.fragrance_id ? fragBy.get(w.fragrance_id)?.name : null,
+    worn_at: w.worn_at,
+  })).sort((a, b) => a.room_code.localeCompare(b.room_code) || Date.parse(b.worn_at) - Date.parse(a.worn_at));
 
   // 5. Wide matrix per room: fragrance rows x member columns, score −2…+2 (S +2 … D −2; blank = not rated).
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -158,10 +194,18 @@ async function main() {
   writeFileSync(join(dir, 'fragrances.csv'), csv(fragRows, ['room_code', 'fragrance', 'house', 'concentration', 'notes', ...DETAIL_COLUMNS, 'ratings', 'avg_score', 'min_score', 'max_score', 'added_by', 'added_at']));
   if (wants) writeFileSync(join(dir, 'wants.csv'), csv(wantRows, ['room_code', 'member', 'name', 'house', 'fragrantica_id', 'in_room', 'added_at']));
   else console.log('wants: skipped, the table does not exist yet (migration 007 not applied)');
-  writeFileSync(join(dir, 'members.csv'), csv(memberRows, ['room_code', 'member', 'email', 'ratings', 'joined_at']));
+  for (const [name, rows, columns] of [
+    ['owned', owned && ownedRows, ['room_code', 'member', 'name', 'house', 'kind', 'fragrantica_id', 'in_room', 'added_at']],
+    ['wears', wears && wearRows, ['room_code', 'member', 'name', 'house', 'note', 'fragrantica_id', 'in_room', 'worn_at']],
+  ] as const) {
+    if (rows) writeFileSync(join(dir, `${name}.csv`), csv(rows as Row[], [...columns]));
+    else console.log(`${name}: skipped, the table does not exist yet (migration 008 not applied)`);
+  }
+  // bio/signature are blank before 008; owned/wears counts too.
+  writeFileSync(join(dir, 'members.csv'), csv(memberRows, ['room_code', 'member', 'email', 'ratings', 'joined_at', 'bio', 'signature', 'owned', 'wears']));
   writeFileSync(join(dir, 'rooms.csv'), csv(rooms.map((r) => ({ ...r, join_by_code: String(r.join_by_code) })), ['code', 'name', 'join_by_code', 'created_at']));
 
-  console.log(`Exported ${rooms.length} room(s), ${members.length} members, ${fragrances.length} fragrances, ${rankings.length} ratings, ${wants?.length ?? 0} want-to-smell entries`);
+  console.log(`Exported ${rooms.length} room(s), ${members.length} members, ${fragrances.length} fragrances, ${rankings.length} ratings, ${wants?.length ?? 0} want-to-smell entries, ${owned?.length ?? 0} collection entries, ${wears?.length ?? 0} wears`);
   console.log(`-> ${dir}/`);
 }
 

@@ -38,22 +38,27 @@ function supabaseStore(admin: SupabaseClient, url: string): RestoreStore {
       const byCode = await admin.from('rooms').select('*').eq('code', code).maybeSingle();
       if (byCode.error) throw new Error(`rooms: ${byCode.error.message}`);
       const id = roomId ?? (byCode.data?.id as string | undefined);
-      if (!id) return { roomByCode: null, room: null, invites: [], members: [], fragrances: [], rankings: [], wants: [] };
+      if (!id) return { roomByCode: null, room: null, invites: [], members: [], fragrances: [], rankings: [], wants: [], owned: [], wears: [] };
       const room = await admin.from('rooms').select('*').eq('id', id).maybeSingle();
       if (room.error) throw new Error(`rooms: ${room.error.message}`);
       const child = (t: string, order: string) => all(() => admin.from(t).select('*').eq('room_id', id).order(order));
-      const [invites, members, fragrances, rankings, wants] = await Promise.all([
+      // Before migration 007 (wants) or 008 (owned, wears) the table is missing: nothing live, so
+      // nothing to compare with.
+      const optional = (t: string) =>
+        child(t, 'id').catch((e: Error & { code?: string }) => {
+          if (isMissingTable(e)) return [];
+          throw e;
+        });
+      const [invites, members, fragrances, rankings, wants, owned, wears] = await Promise.all([
         child('invites', 'email'),
         child('members', 'id'),
         child('fragrances', 'id'),
         child('rankings', 'member_id'),
-        // Before migration 007 there is no wants table: nothing live, so nothing to compare with.
-        child('wants', 'id').catch((e: Error & { code?: string }) => {
-          if (isMissingTable(e)) return [];
-          throw e;
-        }),
+        optional('wants'),
+        optional('owned'),
+        optional('wears'),
       ]);
-      return { roomByCode: byCode.data, room: room.data, invites, members, fragrances, rankings, wants };
+      return { roomByCode: byCode.data, room: room.data, invites, members, fragrances, rankings, wants, owned, wears };
     },
     async existingUsers(ids) {
       const found = new Set<string>();
