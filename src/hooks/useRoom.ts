@@ -18,6 +18,18 @@ import {
 } from '../lib/roomState';
 import { db } from '../lib/supabase';
 import type { Fragrance, FragrancePatch, Invite, Member, NewFragrance, Ranking, Room, Tier } from '../lib/types';
+import {
+  afterBottleRemoved,
+  afterMemberRemoved,
+  afterRanked,
+  findWant,
+  newWant,
+  unwantedLabel,
+  upsertWant,
+  WANT_REMOVE_BLOCKED,
+  wantFailLabel,
+} from '../lib/wantState';
+import type { Want, WantTarget } from '../lib/wants';
 
 export type { Notice, RoomStatus } from '../lib/roomState';
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -28,6 +40,7 @@ export interface RoomData {
   fragrances: Fragrance[];
   rankings: Ranking[];
   invites: Invite[];
+  wants: Want[];
 }
 
 export interface WriteResult<T = unknown> {
@@ -36,7 +49,13 @@ export interface WriteResult<T = unknown> {
   message?: string;
 }
 
-const EMPTY: RoomData = { room: null, members: [], fragrances: [], rankings: [], invites: [] };
+const EMPTY: RoomData = { room: null, members: [], fragrances: [], rankings: [], invites: [], wants: [] };
+
+/**
+ * PostgREST's "no such table" (PGRST205) or Postgres's (42P01): migration 007 isn't applied yet.
+ * The room still loads, just with empty want-to-smell lists.
+ */
+const isMissingTable = (err: PostgrestError | null) => err?.code === 'PGRST205' || err?.code === '42P01';
 
 const rankKey = (r: Pick<Ranking, 'member_id' | 'fragrance_id'>) => `${r.member_id}:${r.fragrance_id}`;
 
@@ -115,15 +134,17 @@ export function useRoom(code: string, user: User) {
         return;
       }
       const isOwner = room.owner_id === user.id;
-      const [m, f, r, inv] = await Promise.all([
+      const [m, f, r, inv, w] = await Promise.all([
         client.from('members').select('*').eq('room_id', room.id).order('joined_at'),
         client.from('fragrances').select('*').eq('room_id', room.id).order('created_at'),
         client.from('rankings').select('*').eq('room_id', room.id),
         isOwner
           ? client.from('invites').select('*').eq('room_id', room.id).order('created_at')
           : Promise.resolve({ data: [] as Invite[], error: null }),
+        client.from('wants').select('*').eq('room_id', room.id).order('created_at'),
       ]);
-      const firstErr = m.error || f.error || r.error || inv.error;
+      const wantsErr = isMissingTable(w.error) ? null : w.error;
+      const firstErr = m.error || f.error || r.error || inv.error || wantsErr;
       if (firstErr) {
         finish({ ok: false }, friendlyError(firstErr));
         return;
@@ -135,6 +156,7 @@ export function useRoom(code: string, user: User) {
         fragrances: ((f.data ?? []) as Fragrance[]).map(withDetails),
         rankings: (r.data ?? []) as Ranking[],
         invites: (inv.data ?? []) as Invite[],
+        wants: w.error ? [] : ((w.data ?? []) as Want[]),
       });
       finish({ ok: true, status: members.some((x) => x.user_id === user.id) ? 'ready' : 'join' });
     };
@@ -168,10 +190,11 @@ export function useRoom(code: string, user: User) {
     const filter = `room_id=eq.${roomId}`;
     type Row = Record<string, unknown>;
 
-    const onChange = (table: 'members' | 'fragrances' | 'rankings') => (p: RealtimePostgresChangesPayload<Row>) => {
+    const onChange = (table: 'members' | 'fragrances' | 'rankings' | 'wants') => (p: RealtimePostgresChangesPayload<Row>) => {
       if (p.eventType === 'DELETE') {
         const old = p.old as Row;
         setData((d) => {
+          if (table === 'wants') return { ...d, wants: d.wants.filter((x) => x.id !== old.id) };
           if (table === 'rankings') {
             const k = rankKey(old as unknown as Ranking);
             return { ...d, rankings: d.rankings.filter((x) => rankKey(x) !== k) };
@@ -181,12 +204,14 @@ export function useRoom(code: string, user: User) {
               ...d,
               fragrances: d.fragrances.filter((x) => x.id !== old.id),
               rankings: d.rankings.filter((x) => x.fragrance_id !== old.id),
+              wants: afterBottleRemoved(d.wants, old.id as string),
             };
           }
           return {
             ...d,
             members: d.members.filter((x) => x.id !== old.id),
             rankings: d.rankings.filter((x) => x.member_id !== old.id),
+            wants: afterMemberRemoved(d.wants, old.id as string),
           };
         });
         // If *my* membership disappeared (uninvited), reload to show the right screen.
@@ -196,14 +221,22 @@ export function useRoom(code: string, user: User) {
       const row = p.new as Row;
       if (row.room_id !== roomId) return;
       setData((d) => {
-        if (table === 'rankings') return { ...d, rankings: upsertBy(d.rankings, row as unknown as Ranking, rankKey) };
+        if (table === 'wants') return { ...d, wants: upsertWant(d.wants, row as unknown as Want) };
+        if (table === 'rankings') {
+          const ranking = row as unknown as Ranking;
+          return {
+            ...d,
+            rankings: upsertBy(d.rankings, ranking, rankKey),
+            wants: afterRanked(d.wants, ranking.member_id, ranking.fragrance_id),
+          };
+        }
         if (table === 'fragrances') return { ...d, fragrances: upsertBy(d.fragrances, withDetails(row as unknown as Fragrance), (x) => x.id) };
         return { ...d, members: upsertBy(d.members, row as unknown as Member, (x) => x.id) };
       });
     };
 
     let channel = client.channel(`room:${roomId}`);
-    for (const table of ['members', 'fragrances', 'rankings'] as const) {
+    for (const table of ['members', 'fragrances', 'rankings', 'wants'] as const) {
       channel = channel
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table, filter }, onChange(table))
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table, filter }, onChange(table))
@@ -286,6 +319,8 @@ export function useRoom(code: string, user: User) {
       setData((d) => ({
         ...d,
         rankings: tier ? upsertBy(d.rankings, row, rankKey) : d.rankings.filter((x) => rankKey(x) !== key),
+        // Ranking it takes it off my want-to-smell list (the database does the same).
+        wants: tier ? afterRanked(d.wants, me.id, fragranceId) : d.wants,
       }));
       if (!tier && previous && opts.undo !== false) {
         showNotice({
@@ -307,8 +342,37 @@ export function useRoom(code: string, user: User) {
   );
   setTierRef.current = setTier;
 
+  /**
+   * Point every member's entry for catalog perfume `fid` at the bottle just added. The bottle is
+   * already saved, so a failure here isn't the user's to fix: no toast, and the next load (or
+   * another add) gets it right. Realtime carries the change to everyone else.
+   */
+  const linkWants = useCallback(async (room: string, fragranceId: string, fid: number) => {
+    try {
+      const { data: linked, error: err } = await db().rpc('link_wants', { p_room: room, p_fragrance: fragranceId, p_fid: fid });
+      if (err) return;
+      const rankedBy = new Set(
+        dataRef.current.rankings.filter((r) => r.fragrance_id === fragranceId).map((r) => r.member_id),
+      );
+      setData((d) => ({
+        ...d,
+        wants: ((linked ?? []) as Want[]).reduce(
+          (list, row) => upsertWant(list, row),
+          // Members who had already ranked the bottle lost their entry instead of having it linked.
+          d.wants.filter((x) => !(x.fid === fid && x.fragrance_id === null && rankedBy.has(x.member_id))),
+        ),
+      }));
+    } catch {
+      // Network error: see above.
+    }
+  }, []);
+
+  /**
+   * Add a bottle. `opts.fid` is the Fragrantica id it was filled from (/add?fid=); every member's
+   * want-to-smell entry for that id is then linked to the new bottle.
+   */
   const addFragrance = useCallback(
-    async (f: NewFragrance) => {
+    async (f: NewFragrance, opts: { fid?: number | null } = {}) => {
       if (!me || !roomId) return { ok: false, message: 'Not in a room' };
       const dupe = findDuplicate(data.fragrances, f.name, f.house);
       if (dupe) return { ok: false, message: `${dupe.name} by ${dupe.house} is already in this room` };
@@ -322,10 +386,11 @@ export function useRoom(code: string, user: User) {
       if (res.ok && res.data) {
         const created = withDetails(res.data);
         setData((d) => ({ ...d, fragrances: upsertBy(d.fragrances, created, (x) => x.id) }));
+        if (opts.fid) void linkWants(roomId, created.id, opts.fid);
       }
       return res;
     },
-    [me, roomId, data.fragrances, track],
+    [me, roomId, data.fragrances, track, linkWants],
   );
 
   /** Any member can edit. Other people's screens pick this up through the realtime UPDATE. */
@@ -361,6 +426,7 @@ export function useRoom(code: string, user: User) {
         ...d,
         fragrances: d.fragrances.filter((x) => x.id !== id),
         rankings: d.rankings.filter((x) => x.fragrance_id !== id),
+        wants: afterBottleRemoved(d.wants, id),
       }));
       // A blocked delete is reported as a failure, so track() shows it and reloads, bringing the bottle back.
       return track(`Couldn’t remove ${shortName(name)}`, async () =>
@@ -368,6 +434,70 @@ export function useRoom(code: string, user: User) {
       );
     },
     [isOwner, track],
+  );
+
+  // ---- Want to smell ---------------------------------------------------------------------
+
+  const insertWant = useCallback(
+    (row: Want, label: string): Promise<WriteResult<Want>> => {
+      setData((d) => ({ ...d, wants: upsertWant(d.wants, row) }));
+      return track<Want>(label, async () => {
+        const res = await db().from('wants').insert(row).select().single();
+        // Already on my list (another tab or device got there first): that's what was asked for.
+        // Reload to swap the optimistic row for the one that is really there.
+        if (res.error?.code === '23505') {
+          void load();
+          return { data: null, error: null };
+        }
+        return res;
+      });
+    },
+    [track, load],
+  );
+
+  /** Put a perfume on my list. Idempotent: already there → ok. */
+  const addWant = useCallback(
+    async (target: WantTarget): Promise<WriteResult> => {
+      if (!me || !roomId) return { ok: false, message: 'Not in a room' };
+      const existing = findWant(dataRef.current.wants, target, me.id);
+      if (existing) return { ok: true, data: existing };
+      return insertWant(newWant(target, roomId, me.id, crypto.randomUUID()), wantFailLabel(target.name, true));
+    },
+    [me, roomId, insertWant],
+  );
+
+  /** Take an entry off my list, with Undo. Only my own rows (RLS agrees). */
+  const removeWant = useCallback(
+    async (id: string): Promise<WriteResult> => {
+      const row = dataRef.current.wants.find((x) => x.id === id);
+      if (!me || !row) return { ok: false, message: 'Not on the list' };
+      if (row.member_id !== me.id) return { ok: false, message: WANT_REMOVE_BLOCKED };
+      setData((d) => ({ ...d, wants: d.wants.filter((x) => x.id !== id) }));
+      showNotice({
+        tone: 'info',
+        text: unwantedLabel(row.name),
+        // Put back the same row (same id and date). If its bottle was removed meanwhile, fall back
+        // to the catalog entry; an entry that was only a bottle has nothing left to point at.
+        action: {
+          label: 'Undo',
+          run: () => {
+            const gone = row.fragrance_id && !dataRef.current.fragrances.some((f) => f.id === row.fragrance_id);
+            if (gone && row.fid === null) return;
+            void insertWant(gone ? { ...row, fragrance_id: null } : row, wantFailLabel(row.name, true));
+          },
+        },
+      });
+      return track(wantFailLabel(row.name, false), async () =>
+        requireRows(await db().from('wants').delete().eq('id', id).select('id'), blocked(WANT_REMOVE_BLOCKED)),
+      );
+    },
+    [me, track, showNotice, insertWant],
+  );
+
+  /** `memberId`'s entry for `target` (default: mine). */
+  const wantFor = useCallback(
+    (target: WantTarget, memberId?: string): Want | undefined => findWant(data.wants, target, memberId ?? me?.id),
+    [data.wants, me?.id],
   );
 
   const join = useCallback(
@@ -490,6 +620,9 @@ export function useRoom(code: string, user: User) {
     addFragrance,
     updateFragrance,
     removeFragrance,
+    addWant,
+    removeWant,
+    wantFor,
     join,
     joinByCode,
     setJoinByCode,
