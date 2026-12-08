@@ -172,7 +172,7 @@ That update is itself logged, so it can be undone the same way. The log grows fo
 
 ## Scheduled backups
 
-**What Supabase Free keeps:** nothing you can restore yourself. Free projects get no daily backups to download or restore from the dashboard and no point-in-time recovery (both are paid features; check Supabase's pricing page for the current details). Your own `npm run backup` folders and `audit_log` are the only copies. `npm run backup` saves every app table (rooms, invites, members, fragrances, rankings and, from migration 007, wants) **and `audit_log`**, so deleted rows survive even if the log is pruned later. On a database where 007 isn't applied yet it skips `wants` with a note and lists it under `skipped` in `manifest.json`; such a backup, like any taken before 007, restores with empty want-to-smell lists.
+**What Supabase Free keeps:** nothing you can restore yourself. Free projects get no daily backups to download or restore from the dashboard and no point-in-time recovery (both are paid features; check Supabase's pricing page for the current details). Your own `npm run backup` folders and `audit_log` are the only copies. `npm run backup` saves every app table (rooms, invites, members, fragrances, rankings, from migration 007 wants, and from migration 008 owned and wears plus the profile columns on members) **and `audit_log`**, so deleted rows survive even if the log is pruned later. On a database where 007 or 008 isn't applied yet it skips the missing tables (`wants`, `owned`, `wears`) with a note and lists them under `skipped` in `manifest.json`; such a backup, like any taken before those migrations, restores with empty lists, collections and diaries and no bios or signature scents.
 
 To run it weekly on this Mac with launchd (Sundays at 20:00):
 
@@ -201,7 +201,9 @@ If the Mac is asleep at the scheduled time, launchd runs the job when it wakes; 
 
 ## Restoring data
 
-`npm run restore` puts deleted rows back into **one room**, from `audit_log` (`--from-audit`, covers everything deleted since 005 was applied) or from a backup folder (`--from exports/backup-<time>`). It only inserts rows that are missing, parents first (rooms → invites → members → fragrances → rankings → wants). It never changes or deletes an existing row, so anything edited since is kept as it is. Rows that can't go back cleanly are skipped and listed with the reason. Examples: the owner's or member's account no longer exists; the person rejoined under a new membership; someone else took the display name; the room has the same bottle again under a new id; a ranking whose member or bottle is missing. For want-to-smell entries, the same rules the app keeps apply: an entry for a bottle the member has ranked since is skipped, as is one already on their list again. An entry whose bottle can't come back is restored unlinked if it has a Fragrantica id, and skipped if it was only that bottle.
+`npm run restore` puts deleted rows back into **one room**, from `audit_log` (`--from-audit`, covers everything deleted since 005 was applied) or from a backup folder (`--from exports/backup-<time>`). It only inserts rows that are missing, parents first (rooms → invites → members → fragrances → rankings → owned → wants → wears). It never changes or deletes an existing row, so anything edited since is kept as it is. Rows that can't go back cleanly are skipped and listed with the reason. Examples: the owner's or member's account no longer exists; the person rejoined under a new membership; someone else took the display name; the room has the same bottle again under a new id; a ranking whose member or bottle is missing. For want-to-smell entries, the same rules the app keeps apply: an entry for a bottle the member has ranked since is skipped, as is one already on their list again. An entry whose bottle can't come back is restored unlinked if it has a Fragrantica id, and skipped if it was only that bottle.
+
+Profiles (migration 008) follow the same rules. A collection entry follows the want-to-smell rules for a missing bottle and is skipped if the perfume is in that member's collection again. It is also skipped if the perfume is on the member's want-to-smell list now: putting it back would delete that want (the database clears your want when you add something to your collection), and restore never deletes. Take it off the list and run the restore again. A diary entry whose bottle can't come back is restored unlinked; diary entries never clash. A member's bio and signature scent come back with the member row. Because members go in before bottles, a signature scent keeps its link to a room bottle only if that bottle is already in the room. Otherwise the link is dropped (its name, house and Fragrantica id stay) and the report lists a warning. This always happens when you restore a whole deleted room. A backup with profile columns can only be restored into a database that has 008.
 
 It is a **dry run by default**: it prints, per table, how many rows it would restore, how many are already there and how many it skips, plus the skip list. Read that first. Then add `--apply --project=<ref>`. That takes a fresh backup (and prints where), inserts, and prints the counts actually inserted. supabase-js can't run a transaction, so a failed write stops at once and reports what got in. Re-running is safe: rows already back are left alone, and a second run inserts nothing.
 
@@ -218,7 +220,7 @@ npm run restore -- --room K7P2QX --from-audit --since 2026-11-18T18:00:00Z --app
 ```
 If it was deleted before 005 was applied, use the last backup instead: `--from exports/backup-<time>`.
 
-**A removed member's rankings** (owner clicked Remove on Ken): `--member` restores Ken's invite, membership and rankings, nothing else.
+**A removed member's rankings** (owner clicked Remove on Ken): `--member` restores Ken's invite, membership (with his bio and signature scent) and rankings, want-to-smell list, collection and wear diary, nothing else.
 ```bash
 npm run restore -- --room K7P2QX --from-audit --since 2026-11-18T18:00:00Z --member Ken
 npm run restore -- --room K7P2QX --from-audit --since 2026-11-18T18:00:00Z --member Ken --apply --project=<ref>
@@ -229,7 +231,7 @@ If Ken already rejoined, his new membership has a new id, so the old one and its
 ```bash
 npm run restore -- --room K7P2QX --from-audit --since 2026-11-18T18:00:00Z --member Ken --fragrance Aventus
 ```
-then the same with `--apply --project=<ref>`. A bottle the owner removed comes back with `--fragrance Aventus` alone, together with everyone's rankings of it and the want-to-smell entries that were only that bottle. Entries that also had a Fragrantica id were kept when it was removed, unlinked, and stay that way.
+then the same with `--apply --project=<ref>`. A bottle the owner removed comes back with `--fragrance Aventus` alone, together with everyone's rankings of it and the want-to-smell and collection entries that were only that bottle. Entries that also had a Fragrantica id, diary entries and signature scents were kept when it was removed, unlinked, and stay that way.
 
 Use `--until <time>` to stop at a time, for example so a deliberate deletion afterwards is not undone. `--member` and `--fragrance` need the room to still exist; to restore a deleted room, run without them. Edits are not restored: to undo a fragrance edit, use the SQL under "Restoring rows from the audit log" above.
 
@@ -272,6 +274,7 @@ supabase/migrations/003_*.sql     perfumers, accords, note pyramid, release year
 supabase/migrations/004_*.sql     only the owner can remove a fragrance
 supabase/migrations/005_*.sql     audit_log: copy of every deleted row and every fragrance before an edit
 supabase/migrations/006_*.sql     an owner's auth account can't be deleted while they own a room
+supabase/migrations/008_*.sql     profiles: owned (collection), wears (diary), bio and signature scent on members
 scripts/seed.ts                   demo room (flags + --project + service key)
 scripts/verify-rls.ts             live RLS check
 scripts/backup.ts                 read-only full JSON backup of all tables + audit_log (logic in scripts/lib/backup.ts)
@@ -289,6 +292,8 @@ src/lib/rls.test.ts               RLS policy tests in PGlite
 src/lib/backfill.test.ts          migration and backfill tests in PGlite
 src/lib/audit.test.ts             005/006 tests in PGlite
 src/lib/restore.test.ts           restore tests in PGlite
+src/lib/profile-rls.test.ts       008 tests in PGlite (RLS, want clearing, bottle removal, linking, profile columns)
+src/lib/shelfState.ts             client mirror of 008's rules for collections, diaries and profiles (+ shelfState.test.ts)
 src/hooks/useRoom.ts              room data, realtime subscription, optimistic writes
 src/pages/                        SignIn, Home, Room (+ not-invited and join screens)
 src/components/                   MyTiers (dnd-kit), TierSheet, Overlap, YourNose, VersusChart, TagTable, FragRow, AccordsSection, AddFragrance, FragranceForm, Combobox, TokenInput, MembersPanel, ExportBoard

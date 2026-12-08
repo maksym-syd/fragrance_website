@@ -10,7 +10,9 @@ import { checkProject } from './project-guard';
 
 // FK order: wants (migration 007) needs members and fragrances, and goes after rankings so a
 // ranking restored in the same run is already there when wants are checked against it.
-export const RESTORE_TABLES = ['rooms', 'invites', 'members', 'fragrances', 'rankings', 'wants'] as const;
+// owned (008) goes BEFORE wants: inserting a collection row deletes that member's want for the
+// same perfume (trigger owned_clear_want), so wants restored after it are left alone.
+export const RESTORE_TABLES = ['rooms', 'invites', 'members', 'fragrances', 'rankings', 'owned', 'wants', 'wears'] as const;
 export type Table = (typeof RESTORE_TABLES)[number];
 export type Row = Record<string, unknown>;
 export type Source = Record<Table, Row[]>;
@@ -23,14 +25,16 @@ export const PK: Record<Table, string[]> = {
   fragrances: ['id'],
   rankings: ['member_id', 'fragrance_id'],
   wants: ['id'],
+  owned: ['id'],
+  wears: ['id'],
 };
 
 /** Tables a backup may lack: one taken before their migration. They load as empty. */
-const OPTIONAL: ReadonlySet<Table> = new Set<Table>(['wants']);
+const OPTIONAL: ReadonlySet<Table> = new Set<Table>(['wants', 'owned', 'wears']);
 
 export const pkOf = (table: Table, row: Row) => PK[table].map((c) => String(row[c])).join('|');
-const emptySource = (): Source => ({ rooms: [], invites: [], members: [], fragrances: [], rankings: [], wants: [] });
-export const zeroCounts = (): Record<Table, number> => ({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 0, wants: 0 });
+const emptySource = (): Source => ({ rooms: [], invites: [], members: [], fragrances: [], rankings: [], owned: [], wants: [], wears: [] });
+export const zeroCounts = (): Record<Table, number> => ({ rooms: 0, invites: 0, members: 0, fragrances: 0, rankings: 0, owned: 0, wants: 0, wears: 0 });
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
 export interface AuditRow { id: number; table_name: string; op: string; old_row: Row }
@@ -44,6 +48,9 @@ export interface Live {
   rankings: Row[];
   /** Empty when the database has no wants table yet. */
   wants: Row[];
+  /** Empty when the database has no owned / wears table yet (migration 008). */
+  owned: Row[];
+  wears: Row[];
 }
 
 export interface RestoreStore {
@@ -289,7 +296,15 @@ export function planRestore(source: Source, live: Live, users: Set<string>, scop
     else if (takenUsers.has(str(m.user_id))) skip('members', what, `they rejoined since, as "${takenUsers.get(str(m.user_id))}"`);
     else if (takenNames.has(nameKey(m.display_name))) skip('members', what, `the display name is taken by "${takenNames.get(nameKey(m.display_name))}"`);
     else {
-      plan.insert.members.push(m);
+      let row = m;
+      // Members go in before fragrances (fragrances.added_by needs them), so a signature scent can
+      // only keep its bottle link if that bottle is in the room already. Otherwise the link is
+      // dropped, as removing the bottle would; fid, name and house stay.
+      if (m.signature_fragrance_id != null && !live.fragrances.some((f) => str(f.id) === str(m.signature_fragrance_id))) {
+        row = { ...m, signature_fragrance_id: null };
+        plan.warnings.push(`${what}: signature scent ${str(m.signature_name)} restored without its link to the room bottle; pick it again on the profile to relink.`);
+      }
+      plan.insert.members.push(row);
       takenUsers.set(str(m.user_id), what);
       takenNames.set(nameKey(m.display_name), what);
     }
@@ -336,6 +351,57 @@ export function planRestore(source: Source, live: Live, users: Set<string>, scop
     else if (!memberThere.has(str(r.member_id))) skip('rankings', what, 'the member is missing and was not restored');
     else if (!fragThere.has(str(r.fragrance_id))) skip('rankings', what, 'the fragrance is missing and was not restored');
     else plan.insert.rankings.push(r);
+  }
+
+  const who = (r: Row) => memberName.get(str(r.member_id)) ?? str(r.member_id);
+  const targetKeys = (r: Row) => [
+    ...(r.fid != null ? [`${str(r.member_id)}|fid:${str(r.fid)}`] : []),
+    ...(r.fragrance_id != null ? [`${str(r.member_id)}|bottle:${str(r.fragrance_id)}`] : []),
+  ];
+  const inScope = (r: Row) => (!memberIds || memberIds.has(str(r.member_id))) && (!fragranceIds || fragranceIds.has(str(r.fragrance_id)));
+
+  // owned (migration 008). Same shape as wants below. Inserting one deletes that member's live
+  // want for the same perfume, and restore never deletes, so such an entry is skipped instead.
+  const liveOwned = liveKeys('owned');
+  const inCollection = new Set<string>();
+  for (const o of live.owned) targetKeys(o).forEach((k) => inCollection.add(k));
+  const wantedNow = new Set<string>();
+  for (const w of live.wants) targetKeys(w).forEach((k) => wantedNow.add(k));
+  for (const o of inRoom('owned').filter(inScope)) {
+    const what = `${who(o)} owns ${str(o.name)} by ${str(o.house)}`;
+    if (liveOwned.has(pkOf('owned', o))) {
+      plan.present.owned++;
+      continue;
+    }
+    if (!roomOk) skip('owned', what, roomMissing);
+    else if (!memberThere.has(str(o.member_id))) skip('owned', what, 'the member is missing and was not restored');
+    else {
+      let row = o;
+      if (o.fragrance_id != null && !fragThere.has(str(o.fragrance_id))) {
+        if (o.fid == null) {
+          skip('owned', what, 'the fragrance is missing and was not restored');
+          continue;
+        }
+        row = { ...o, fragrance_id: null };
+      }
+      if (targetKeys(row).some((k) => inCollection.has(k))) skip('owned', what, 'it is already in their collection');
+      else if (targetKeys(row).some((k) => wantedNow.has(k))) {
+        skip('owned', what, 'it is on their want-to-smell list now; take it off the list and run the restore again');
+      } else {
+        plan.insert.owned.push(row);
+        targetKeys(row).forEach((k) => inCollection.add(k));
+      }
+    }
+  }
+
+  // wears (migration 008). A diary entry outlives its bottle, so a missing bottle only unlinks it.
+  const liveWears = liveKeys('wears');
+  for (const w of inRoom('wears').filter(inScope)) {
+    const what = `${who(w)} wore ${str(w.name)} by ${str(w.house)} on ${str(w.worn_at).slice(0, 10)}`;
+    if (liveWears.has(pkOf('wears', w))) plan.present.wears++;
+    else if (!roomOk) skip('wears', what, roomMissing);
+    else if (!memberThere.has(str(w.member_id))) skip('wears', what, 'the member is missing and was not restored');
+    else plan.insert.wears.push(w.fragrance_id != null && !fragThere.has(str(w.fragrance_id)) ? { ...w, fragrance_id: null } : w);
   }
 
   // wants (migration 007). Insert-only can't fix a clash, so anything the database's unique

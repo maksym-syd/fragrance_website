@@ -79,11 +79,15 @@ beforeEach(async () => {
   });
   const me = (await db.query<{ id: string }>('select id from public.members')).rows[0].id;
   await db.query(`insert into public.wants (room_id, member_id, fid, name, house) values ($1, $2, 100, 'Aventus', 'Creed')`, [roomId, me]);
+  // Migration 008: a collection entry, a diary entry and a profile.
+  await db.query(`insert into public.owned (room_id, member_id, fid, name, house, kind) values ($1, $2, 200, 'Sauvage', 'Dior', 'sample')`, [roomId, me]);
+  await db.query(`insert into public.wears (room_id, member_id, fid, name, house, note) values ($1, $2, 200, 'Sauvage', 'Dior', 'Gym')`, [roomId, me]);
+  await db.query(`update public.members set bio = 'Fresh things', signature_fid = 200, signature_name = 'Sauvage', signature_house = 'Dior' where id = $1`, [me]);
 });
 
 describe('takeBackup', () => {
   it('writes wants with every other table, and restore reads it back', async () => {
-    expect(Object.keys(BACKUP_TABLES)).toEqual(['rooms', 'invites', 'members', 'fragrances', 'rankings', 'wants', 'audit_log']);
+    expect(Object.keys(BACKUP_TABLES)).toEqual(['rooms', 'invites', 'members', 'fragrances', 'rankings', 'wants', 'owned', 'wears', 'audit_log']);
     const dir = await backup();
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
     expect(manifest.tables.wants.rows).toBe(1);
@@ -91,13 +95,36 @@ describe('takeBackup', () => {
     expect(loadBackupDir(dir).wants).toMatchObject([{ fid: 100, name: 'Aventus' }]);
   });
 
+  it('writes owned, wears and the member profile columns (migration 008)', async () => {
+    const dir = await backup();
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+    expect(manifest.tables.owned.rows).toBe(1);
+    expect(manifest.tables.wears.rows).toBe(1);
+    const source = loadBackupDir(dir);
+    expect(source.owned).toMatchObject([{ fid: 200, kind: 'sample' }]);
+    expect(source.wears).toMatchObject([{ fid: 200, note: 'Gym' }]);
+    expect(source.members).toMatchObject([{ bio: 'Fresh things', signature_fid: 200, signature_name: 'Sauvage', signature_house: 'Dior' }]);
+  });
+
+  it('skips owned and wears with a note on a database without migration 008', async () => {
+    await db.exec('drop table public.owned cascade; drop table public.wears cascade');
+    const notes: string[] = [];
+    const dir = await takeBackup(pgliteClient(), 'https://test.supabase.co', (s) => notes.push(s), mkdtempSync(join(tmpdir(), 'backup-test-')));
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+    expect(manifest.skipped).toEqual({ owned: expect.stringMatching(/does not exist/), wears: expect.stringMatching(/does not exist/) });
+    expect(manifest.tables.wants.rows).toBe(1);
+    expect(notes.filter((n) => /(owned|wears)\s+skipped/.test(n))).toHaveLength(2);
+    expect(loadBackupDir(dir).owned).toEqual([]);
+    expect(loadBackupDir(dir).wears).toEqual([]);
+  });
+
   it('skips wants with a note on a database without migration 007', async () => {
-    await db.exec('drop table public.wants cascade');
+    await db.exec('drop table public.owned cascade; drop table public.wears cascade; drop table public.wants cascade');
     const notes: string[] = [];
     const dir = await takeBackup(pgliteClient(), 'https://test.supabase.co', (s) => notes.push(s), mkdtempSync(join(tmpdir(), 'backup-test-')));
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
     expect(manifest.tables.wants).toBeUndefined();
-    expect(manifest.skipped).toEqual({ wants: expect.stringMatching(/does not exist/) });
+    expect(manifest.skipped).toMatchObject({ wants: expect.stringMatching(/does not exist/) });
     expect(manifest.tables.rooms.rows).toBe(1);
     expect(existsSync(join(dir, 'wants.json'))).toBe(false);
     expect(notes.some((n) => /wants\s+skipped/.test(n))).toBe(true);

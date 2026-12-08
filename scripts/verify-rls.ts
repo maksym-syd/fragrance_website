@@ -6,6 +6,7 @@
 //   npm run verify-rls -- --project=<ref>
 //
 // Requires the Email provider enabled (it is by default) and SUPABASE_SERVICE_ROLE_KEY.
+// Needs migrations 007 (wants) and 008 (owned, wears, member profiles) applied first.
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import { ensureUser, serviceClient } from './env';
@@ -53,8 +54,17 @@ async function main() {
     await owner.from('rankings').insert({ room_id: room.id, member_id: me!.id, fragrance_id: frag.id, tier: 'S' });
     const { error: wErr } = await owner.from('wants').insert({ room_id: room.id, member_id: me!.id, fid: 1, name: 'Want', house: 'Test' });
     if (wErr) throw wErr;
+    const { data: ownedRow, error: oAddErr } = await owner
+      .from('owned')
+      .insert({ room_id: room.id, member_id: me!.id, fragrance_id: frag.id, name: 'Test', house: 'Test' })
+      .select('id')
+      .single();
+    if (oAddErr) throw oAddErr;
+    const ownedId = ownedRow?.id as string | undefined;
+    const { error: wearErr } = await owner.from('wears').insert({ room_id: room.id, member_id: me!.id, fragrance_id: frag.id, name: 'Test', house: 'Test' });
+    if (wearErr) throw wearErr;
 
-    for (const table of ['fragrances', 'rankings', 'members', 'invites', 'wants'] as const) {
+    for (const table of ['fragrances', 'rankings', 'members', 'invites', 'wants', 'owned', 'wears'] as const) {
       const { data, error } = await outsider.from(table).select('*').eq('room_id', room.id);
       check(`outsider cannot read ${table}`, !error && data!.length === 0, error?.message ?? `${data!.length} rows`);
     }
@@ -90,6 +100,34 @@ async function main() {
     check("member cannot remove the owner's wants", !!wantDel.error || wantDel.data!.length === 0, wantDel.error?.message);
     const wantUpd = await outsider.from('wants').update({ name: 'Hijacked' }).eq('room_id', room.id).select('id');
     check('member cannot update wants', !!wantUpd.error || wantUpd.data!.length === 0, wantUpd.error?.message);
+
+    // Profiles (migration 008): collections, wear diaries, bio and signature.
+    const { data: ownedRows, error: oErr } = await owner.from('owned').select('*').eq('id', ownedId!);
+    check('owner can read their collection', !oErr && ownedRows!.length === 1, oErr?.message);
+    const { data: seenOwned } = await outsider.from('owned').select('*').eq('room_id', room.id);
+    check("after invite: can read the owner's collection", seenOwned?.length === 1);
+    const { data: seenWears } = await outsider.from('wears').select('*').eq('room_id', room.id);
+    check("after invite: can read the owner's wear diary", seenWears?.length === 1);
+    const ownedAdd = await outsider.from('owned').insert({ room_id: room.id, member_id: me!.id, fid: 3, name: 'X', house: 'Y' });
+    check("member cannot add to the owner's collection", !!ownedAdd.error, ownedAdd.error?.message);
+    const ownedKind = await outsider.from('owned').update({ kind: 'sample' }).eq('room_id', room.id).select('id');
+    check("member cannot change the owner's collection", !!ownedKind.error || ownedKind.data!.length === 0, ownedKind.error?.message);
+    const ownedDel = await outsider.from('owned').delete().eq('room_id', room.id).select('id');
+    check("member cannot remove from the owner's collection", !!ownedDel.error || ownedDel.data!.length === 0, ownedDel.error?.message);
+    const ownedName = await owner.from('owned').update({ name: 'Renamed' }).eq('id', ownedId!).select('id');
+    check('owner cannot change anything but kind', !!ownedName.error, ownedName.error?.message);
+    const ownedOwnKind = await owner.from('owned').update({ kind: 'decant' }).eq('id', ownedId!).select('kind');
+    check('owner can change kind', !ownedOwnKind.error && ownedOwnKind.data?.[0]?.kind === 'decant', ownedOwnKind.error?.message);
+    const wearAdd = await outsider.from('wears').insert({ room_id: room.id, member_id: me!.id, fid: 3, name: 'X', house: 'Y' });
+    check("member cannot log a wear for the owner", !!wearAdd.error, wearAdd.error?.message);
+    const wearDel = await outsider.from('wears').delete().eq('room_id', room.id).select('id');
+    check("member cannot remove the owner's wears", !!wearDel.error || wearDel.data!.length === 0, wearDel.error?.message);
+    const wearUpd = await owner.from('wears').update({ note: 'edited' }).eq('room_id', room.id).select('id');
+    check('nobody can update wears', !!wearUpd.error || wearUpd.data!.length === 0, wearUpd.error?.message);
+    const bioTheirs = await outsider.from('members').update({ bio: 'Hijacked' }).eq('id', me!.id).select('id');
+    check("member cannot edit the owner's profile", !!bioTheirs.error || bioTheirs.data!.length === 0, bioTheirs.error?.message);
+    const bioMine = await outsider.from('members').update({ bio: 'Hello' }).eq('room_id', room.id).eq('user_id', outsiderUser.id).select('bio');
+    check('member can edit their own bio', !bioMine.error && bioMine.data?.[0]?.bio === 'Hello', bioMine.error?.message);
 
     await owner.from('invites').delete().eq('room_id', room.id).eq('email', outsiderUser.email!);
     const { data: revoked } = await outsider.from('fragrances').select('*').eq('room_id', room.id);
