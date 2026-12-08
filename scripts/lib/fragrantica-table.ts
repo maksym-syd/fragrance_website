@@ -56,12 +56,12 @@ const REQUIRED = [
 ] as const;
 
 const POS: Position[] = ['t', 'm', 'b', 'f'];
-const GENDER: Record<string, number> = { male: 0, female: 1, unisex: 2 };
+export const GENDER: Record<string, number> = { male: 0, female: 1, unisex: 2 };
 /** Plain text: no control or format characters, single spaces. */
 export const cleanText = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim();
 /** "Brand/Name": two non-empty parts, nothing that could break out of a URL path. */
 export const SAFE_SLUG = /^[^\s/?#\\"'<>`]+\/[^\s/?#\\"'<>`]+$/;
-const MAX_TEXT = 200;
+export const MAX_TEXT = 200;
 
 const count = (s: string) => {
   const n = Number(s);
@@ -76,8 +76,9 @@ const scaled = (s: string, max: number) => {
  * Table rows (>= minVotes votes and a voted note) plus a link target for EVERY readable row, so
  * catalog entries can link to low-vote pages too (the right page beats a popular wrong one).
  */
-export function readTableRows(csvText: string, minVotes: number): { rows: TableRow[]; targets: LinkTarget[]; stats: TableStats } {
-  const [header, ...raw] = parseCsv(csvText);
+export function readTableRows(csv: string | string[][], minVotes: number): { rows: TableRow[]; targets: LinkTarget[]; stats: TableStats } {
+  // Text, or the CSV already parsed (the build parses it once for the table and the long tail).
+  const [header, ...raw] = typeof csv === 'string' ? parseCsv(csv) : csv;
   const col = new Map(header.map((h, i) => [h.trim(), i]));
   for (const c of REQUIRED) if (!col.has(c)) throw new Error(`perfumes.csv is missing the "${c}" column`);
   const stats: TableStats = { rows: 0, malformed: 0, badSlug: 0, belowVotes: 0, unvoted: 0, kept: 0 };

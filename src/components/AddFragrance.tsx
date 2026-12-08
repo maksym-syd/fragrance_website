@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { RoomApi } from '../hooks/useRoom';
 import { useCatalog } from '../hooks/useCatalog';
+import { useLongTail } from '../hooks/useLongTail';
 import { useProfiles } from '../hooks/useProfiles';
 import { parseFid, resolvePrefill } from '../lib/addflow';
 import { applyEntry, EMPTY_DRAFT, quickAddDetail } from '../lib/details';
@@ -16,9 +17,13 @@ export default function AddFragrance({ api, onOpen }: { api: RoomApi; onOpen: (i
   const [params, setParams] = useSearchParams();
   const rawFid = params.get('fid');
   const fid = parseFid(rawFid);
-  // The table is fetched for a prefill only when the catalog doesn't carry the perfume.
-  const table = useProfiles(fid !== null && catalogStatus !== 'loading' && !catalog?.byFid.has(fid));
-  const prefill = resolvePrefill(rawFid, catalog, catalogStatus, table.profiles, table.status);
+  // The table and the long tail are fetched (in parallel) for a prefill only when the catalog
+  // doesn't carry the perfume.
+  const needFt = fid !== null && catalogStatus !== 'loading' && !catalog?.byFid.has(fid);
+  const table = useProfiles(needFt);
+  const tail = useLongTail(needFt);
+  const prefill = resolvePrefill(rawFid, catalog, catalogStatus, table.profiles, table.status, tail.longTail, tail.status);
+  const ftDown = [table.status, tail.status].some((st) => st === 'failed' || st === 'missing');
   const clearFid = () => setParams((p) => {
     p.delete('fid');
     return p;
@@ -66,10 +71,10 @@ export default function AddFragrance({ api, onOpen }: { api: RoomApi; onOpen: (i
           <>
             {prefill.kind === 'unknown' && (
               <p className="prefill-note" role="status">
-                {(table.status === 'failed' || table.status === 'missing') && fid !== null ? (
+                {ftDown && fid !== null ? (
                   <>
                     Couldn’t load that perfume right now.{' '}
-                    <button type="button" className="btn-link" onClick={table.retry}>Try again</button>{' '}
+                    <button type="button" className="btn-link" onClick={() => { table.retry(); tail.retry(); }}>Try again</button>{' '}
                     or search for it by name.
                   </>
                 ) : (
@@ -79,7 +84,8 @@ export default function AddFragrance({ api, onOpen }: { api: RoomApi; onOpen: (i
             )}
             {prefill.kind === 'entry' && (
               <p className="prefill-note" role="status">
-                Filled in from {prefill.entry.source === 'fragrantica' ? 'Fragrantica' : 'the catalog'}. Check it, then add it.
+                Filled in from {prefill.entry.source === 'fragrantica' ? 'Fragrantica' : 'the catalog'}
+                {prefill.fewVotes ? ' (few votes, so details may be thin)' : ''}. Check it, then add it.
               </p>
             )}
             <FragranceForm

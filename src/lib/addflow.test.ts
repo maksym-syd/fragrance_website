@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { entryForRow, parseFid, prefillFor, resolvePrefill, rowKey, searchTable, sizeLabel, votesLabel } from './addflow';
+import { entryForHit, entryForRow, fragranticaHits, hitDetail, hitName, parseFid, prefillFor, resolvePrefill, rowKey, searchTable, tailKey, votesLabel } from './addflow';
 import { decodeCatalog, type CatalogFile } from './catalog';
 import { applyEntry, draftToFragrance, EMPTY_DRAFT } from './details';
 import type { ProfileCompositionFile, ProfileCoreFile } from './fragrantica-format';
+import { decodeLongTail, tailRowForBottle, type LongTailFile } from './longtail';
 import { decodeProfiles, entryForFid, entryFromRow, rowForBottle } from './profiles';
+import { looseKey } from './reference';
 import type { Fragrance } from './types';
 
 const read = <T,>(name: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), 'utf8')) as T;
@@ -134,11 +136,64 @@ describe('round trip: table row → entry → draft → saved bottle → row', (
 });
 
 describe('labels', () => {
-  it('formats votes and table size', () => {
+  it('formats votes', () => {
     expect(votesLabel(1)).toBe('1 vote');
     expect(votesLabel(12400)).toBe('12,400 votes');
-    expect(sizeLabel(null)).toBe('56k');
-    expect(sizeLabel(56123)).toBe('56k');
-    expect(sizeLabel(32)).toBe('32');
+  });
+});
+
+describe('the long tail in the Add form', () => {
+  const lt = decodeLongTail(read<LongTailFile>('longtail-fixture.json'));
+  const lateSupper = 900100;
+
+  it('prefills ?fid= from the long tail, marked few votes', () => {
+    expect(resolvePrefill(String(lateSupper), catalog, 'ready', profiles, 'ready', null, 'loading')).toEqual({ kind: 'loading' });
+    // Found as soon as the long tail is in, even while the table still loads.
+    expect(resolvePrefill(String(lateSupper), catalog, 'ready', null, 'loading', lt, 'ready')).toMatchObject({
+      kind: 'entry', fewVotes: true, entry: { name: 'Late Supper', fid: lateSupper, source: 'fragrantica', flat: ['fig', 'cedar'] },
+    });
+    expect(resolvePrefill('123', catalog, 'ready', profiles, 'ready', lt, 'ready')).toEqual({ kind: 'unknown' });
+    expect(resolvePrefill(String(lateSupper), catalog, 'ready', profiles, 'ready', null, 'failed')).toEqual({ kind: 'unknown' });
+  });
+
+  it('merges table and long-tail hits: tier first, table before long tail, then votes', () => {
+    const hits = fragranticaHits(profiles, lt, 'night garden', 6);
+    expect(hits.map((h) => h.kind)).toEqual(['table', 'tail']);
+    expect(hits.map((h) => (h.kind === 'table' ? t.id[h.row] : lt.id[h.row]))).toEqual([t.id[rowOf('Night Garden', 'Maison Exemple')], 900101]);
+    expect(hitDetail(profiles, lt, hits[1])).toBe('Maison Exemple · EDP · 2026 · 8 votes · few votes');
+    expect(hitName(profiles, lt, hits[1])).toBe('Night Garden');
+    // Only one source loaded: just its hits.
+    expect(fragranticaHits(null, lt, 'late').map((h) => lt.id[h.row])).toEqual([lateSupper]);
+    expect(fragranticaHits(profiles, null, 'late supper')).toEqual([]);
+    expect(fragranticaHits(profiles, lt, 'garden', 1)).toHaveLength(1);
+    // Rows already in the room are skipped.
+    expect(fragranticaHits(null, lt, 'late supper', 6, undefined, (r) => tailKey(lt, r) === looseKey('Late Supper', 'Maison Exemple'))).toEqual([]);
+  });
+
+  it('narrowing while typing gives the same hits as a fresh search', () => {
+    const fresh = (q: string) => {
+      fragranticaHits(profiles, lt, '\u0000'); // matches nothing; the next call starts over
+      return fragranticaHits(profiles, lt, q, 50);
+    };
+    for (const word of ['night garden', 'maison exemple', 'ombre  neuve', 'e x']) {
+      fragranticaHits(profiles, lt, '\u0000');
+      for (let i = 1; i <= word.length; i++) expect(fragranticaHits(profiles, lt, word.slice(0, i), 50)).toEqual(fresh(word.slice(0, i)));
+    }
+    // A different table or long tail never reuses the last matches.
+    fragranticaHits(profiles, lt, 'garden');
+    expect(fragranticaHits(null, lt, 'garden').every((h) => h.kind === 'tail')).toBe(true);
+  });
+
+  it('round trip: a bottle saved from a long-tail row resolves back to it', () => {
+    for (const id of [900100, 900101, 900103, 900104]) {
+      const row = lt.byId.get(id)!;
+      const bottle = saved(entryForHit(catalog, profiles, lt, { kind: 'tail', row, tier: 0, votes: lt.votes[row] }));
+      expect(tailRowForBottle(lt, bottle)).toBe(row);
+      // The "already in this room" check keys the same way.
+      expect(looseKey(bottle.name, bottle.house)).toBe(tailKey(lt, row));
+      // No profile for it: taste and smells-like don't see it. (The fixture's long-tail Night
+      // Garden shares its name and house with a table row on purpose, for the merge test.)
+      if (id !== 900101) expect(rowForBottle(catalog, profiles, bottle)).toBeNull();
+    }
   });
 });

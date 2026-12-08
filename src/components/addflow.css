@@ -20,3 +20,13 @@
   background: var(--surface-2);
   font-size: 14px;
 }
+/* Always there once a name is typed, so it stays quiet: small, muted, underlined on hover. */
+.ft-fallback .ft-more {
+  justify-self: start;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.ft-fallback .ft-more:hover,
+.ft-fallback .ft-more:focus-visible { color: var(--ink); text-decoration: underline; }
+.combo-more { font-size: 13px; color: var(--muted); }

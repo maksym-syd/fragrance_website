@@ -3,13 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProfileCompositionFile, ProfileCoreFile } from '../lib/fragrantica-format';
+import { decodeLongTail, tailFitsSearch, type LongTailFile } from '../lib/longtail';
 import { decodeProfiles } from '../lib/profiles';
+import { EMPTY_STATE, readSearchParams } from '../lib/search';
 import type { RoomMark } from '../lib/search';
 import { SearchView } from './Search';
 
 const read = <T,>(name: string) => JSON.parse(readFileSync(new URL(`../lib/__fixtures__/${name}`, import.meta.url), 'utf8')) as T;
 const profiles = decodeProfiles(read<ProfileCoreFile>('table-core-fixture.json'), read<ProfileCompositionFile>('table-composition-fixture.json'));
 const t = profiles.table;
+const lt = decodeLongTail(read<LongTailFile>('longtail-fixture.json'));
 
 function render(query: string, marks = new Map<number, RoomMark[]>(), want?: (row: number) => React.ReactNode) {
   return renderToStaticMarkup(
@@ -78,5 +81,50 @@ describe('SearchView', () => {
 
   it('has an empty state', () => {
     expect(text(render('v=10000000'))).toContain('No perfumes match');
+  });
+});
+
+describe('SearchView with the long tail', () => {
+  const renderTail = (query: string, inRoom = new Set<number>()) => text(renderToStaticMarkup(
+    <StaticRouter location={`/r/ABC123/search?${query}`}>
+      <SearchView profiles={profiles} code="ABC123" marks={new Map()} longTail={lt} tailInRoom={inRoom} />
+    </StaticRouter>,
+  ));
+  const rawTail = (query: string) => renderToStaticMarkup(
+    <StaticRouter location={`/r/ABC123/search?${query}`}>
+      <SearchView profiles={profiles} code="ABC123" marks={new Map()} longTail={lt} />
+    </StaticRouter>,
+  );
+
+  it('lists long-tail rows after the table rows for a plain name search', () => {
+    const html = renderTail('q=night garden');
+    expect(html).toContain('2 perfumes (1 with few votes)');
+    expect(html).toContain('Few votes, no details yet · 8 votes');
+    expect(html.indexOf('Few votes')).toBeGreaterThan(html.indexOf('Smells like…'));
+    const raw = rawTail('q=night garden');
+    expect(raw).toContain('href="/r/ABC123/add?fid=900101"');
+    expect(raw).not.toContain('search?like=900101');
+    expect(raw).toContain('href="https://www.fragrantica.com/perfume/Maison-Exemple/Night-Garden-Eau-de-Parfum-900101.html"');
+  });
+
+  it('finds long-tail-only names, and marks the ones in the room', () => {
+    expect(renderTail('q=late supper')).toContain('1 perfume (1 with few votes)');
+    expect(renderTail('q=late supper', new Set([lt.byId.get(900100)!]))).toContain('in this room');
+  });
+
+  it('never mixes them into filtered, numerically sorted or smells-like results', () => {
+    expect(renderTail('q=garden')).toContain('Few votes'); // the control
+    for (const q of ['q=garden&n=rose', 'q=garden&a=woody', 'q=garden&sort=year', 'q=garden&sort=votes', 'q=garden&g=u', 'q=garden&like=900004', 'q=garden&dir=asc', 'n=rose', '']) {
+      expect(renderTail(q)).not.toContain('Few votes');
+    }
+  });
+
+  it('tailFitsSearch: text only, best match first', () => {
+    expect(tailFitsSearch({ ...EMPTY_STATE, q: 'x' })).toBe(true);
+    expect(tailFitsSearch({ ...EMPTY_STATE, q: 'x', sort: 'relevance', show: 100 })).toBe(true);
+    expect(tailFitsSearch(EMPTY_STATE)).toBe(false);
+    expect(tailFitsSearch({ ...readSearchParams(new URLSearchParams('q=x&y=2020-')) })).toBe(false);
+    expect(tailFitsSearch({ ...EMPTY_STATE, q: 'x', brands: ['Byredo'] })).toBe(false);
+    expect(tailFitsSearch({ ...EMPTY_STATE, q: 'x', room: 'ranked' })).toBe(false);
   });
 });

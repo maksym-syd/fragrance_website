@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import './addflow.css';
 import { useCatalog } from '../hooks/useCatalog';
+import { useLongTail } from '../hooks/useLongTail';
 import { useProfiles } from '../hooks/useProfiles';
-import { entryForRow, FEW_MATCHES, rowKey, searchTable, sizeLabel, votesLabel } from '../lib/addflow';
+import { entryForHit, fragranticaHits, hitDetail, hitName, rowKey, tailKey, type FragranticaHit } from '../lib/addflow';
 import { searchCatalog, suggestTerms, type CatalogEntry } from '../lib/catalog';
 import {
   applyEntry, draftToFragrance, EMPTY_DRAFT, nameOptions, popularEntries, roomVocab, validYear, withPending,
@@ -46,6 +47,9 @@ function describe(e: CatalogEntry) {
   return [e.brand, e.year, e.concentration].filter(Boolean).join(' · ');
 }
 
+/** A name suggestion: the room, the catalog, or (once loaded) the Fragrantica table / long tail. */
+type FormOption = NameOption | { kind: 'ft'; hit: FragranticaHit } | { kind: 'more'; state: 'offer' | 'loading' | 'down' };
+
 /** Marks where a suggestion's data comes from, for entries that aren't from the main catalog. */
 export function SourceBadge({ label = 'Fragrantica' }: { label?: string }) {
   return <span className="source-badge">{label}</span>;
@@ -59,9 +63,10 @@ export default function FragranceForm({
   const [pending, setPending] = useState<Partial<Record<TokenKey, string>>>({});
   const [busy, setBusy] = useState(false);
   const lastPick = useRef<CatalogEntry | null>(initialEntry);
-  // The full Fragrantica table loads only after someone asks for it.
-  const [wantTable, setWantTable] = useState(false);
-  const table = useProfiles(wantTable);
+  // The full Fragrantica table and the long tail load (in parallel) only after someone asks.
+  const [wantFt, setWantFt] = useState(false);
+  const table = useProfiles(wantFt);
+  const tail = useLongTail(wantFt);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
   const vocab = useMemo(() => roomVocab(fragrances), [fragrances]);
@@ -71,28 +76,49 @@ export default function FragranceForm({
     [others],
   );
 
-  const { options, catalogCount } = useMemo(() => {
+  const baseOptions = useMemo(() => {
     const found = catalog ? searchCatalog(catalog, draft.name) : [];
     const entries = [...found, ...popularEntries(POPULAR, draft.name, catalog)];
-    const opts = nameOptions(draft.name, others, entries, !!onOpen);
-    return { options: opts, catalogCount: opts.filter((o) => o.kind === 'catalog').length };
+    return nameOptions(draft.name, others, entries, !!onOpen);
   }, [catalog, draft.name, others, onOpen]);
 
-  // Add mode only: few catalog hits for a real query, and not just after picking a suggestion.
+  // Add mode only, for a real query, and not just after picking a suggestion.
   const query = fold(draft.name);
-  const offerTable = !!onOpen && query.length >= 2 && catalogCount < FEW_MATCHES && lastPick.current?.name !== draft.name;
-  const tableHits = useMemo(() => {
-    const t = table.profiles?.table;
-    if (!t || !offerTable || !wantTable) return [];
-    const shown = new Set(options.flatMap((o) => (o.kind === 'catalog' && o.entry.fid ? [o.entry.fid] : [])));
-    return searchTable(t, draft.name, 6, (r) => shown.has(t.id[r]) || taken.has(rowKey(t, r)));
-  }, [table.profiles, offerTable, wantTable, draft.name, options, taken]);
+  const offerFt = !!onOpen && query.length >= 2 && lastPick.current?.name !== draft.name;
+  // Whatever is loaded (here or by another tab) joins the suggestions, below the catalog's.
+  const profiles = table.profiles;
+  const longTail = tail.longTail;
+  // ~140k rows to scan: deferred, so typing never waits on it (the catalog's hits don't).
+  const ftQuery = useDeferredValue(draft.name);
+  const ftHits = useMemo(() => {
+    if (!offerFt || (!profiles && !longTail) || fold(ftQuery).length < 2) return [];
+    const shown = new Set(baseOptions.flatMap((o) => (o.kind === 'catalog' && o.entry.fid ? [o.entry.fid] : [])));
+    const t = profiles?.table;
+    return fragranticaHits(
+      profiles, longTail, ftQuery, 6,
+      (r) => shown.has(t!.id[r]) || taken.has(rowKey(t!, r)),
+      (r) => shown.has(longTail!.id[r]) || taken.has(tailKey(longTail!, r)),
+    );
+  }, [profiles, longTail, offerFt, ftQuery, baseOptions, taken]);
+  const ftReady = !!profiles && !!longTail;
+  const ftDown = wantFt && !ftReady && [table.status, tail.status].some((st) => st === 'failed' || st === 'missing');
+  // The offer also closes the suggestion list, which would otherwise cover the link below the field.
+  const moreState: 'offer' | 'loading' | 'down' | null = offerFt && !ftReady ? (!wantFt ? 'offer' : ftDown ? 'down' : 'loading') : null;
+  const options = useMemo<FormOption[]>(
+    () => [...baseOptions, ...ftHits.map((hit) => ({ kind: 'ft' as const, hit })), ...(moreState ? [{ kind: 'more' as const, state: moreState }] : [])],
+    [baseOptions, ftHits, moreState],
+  );
 
-  function pickRow(row: number) {
-    const entry = entryForRow(catalog, table.profiles!, row);
-    setDraft(applyEntry(draft, entry, lastPick.current));
-    lastPick.current = entry;
-  }
+  const retryFt = () => {
+    table.retry();
+    tail.retry();
+  };
+
+  // After "Search all of Fragrantica", back to the name field: its list shows the new hits as they land.
+  const nameId = `${idPrefix}-name`;
+  useEffect(() => {
+    if (wantFt) document.getElementById(nameId)?.focus();
+  }, [wantFt, nameId]);
 
   const houses = useMemo(
     () => suggestTerms(draft.house, vocab.houses, catalog?.brands ?? []),
@@ -106,13 +132,19 @@ export default function FragranceForm({
     : undefined;
   const yearOk = validYear(draft.year);
 
-  function pickName(option: NameOption) {
+  function pickName(option: FormOption) {
+    if (option.kind === 'more') {
+      if (option.state === 'offer') setWantFt(true);
+      if (option.state === 'down') retryFt();
+      return false;
+    }
     if (option.kind === 'room') {
       onOpen?.(option.fragrance.id);
       return;
     }
-    setDraft(applyEntry(draft, option.entry, lastPick.current));
-    lastPick.current = option.entry;
+    const entry = option.kind === 'ft' ? entryForHit(catalog, profiles, longTail, option.hit) : option.entry;
+    setDraft(applyEntry(draft, entry, lastPick.current));
+    lastPick.current = entry;
   }
 
   async function submit(e: FormEvent) {
@@ -125,7 +157,7 @@ export default function FragranceForm({
       setDraft(EMPTY_DRAFT);
       setPending({});
       lastPick.current = null;
-      setWantTable(false);
+      setWantFt(false);
     }
   }
 
@@ -160,15 +192,31 @@ export default function FragranceForm({
         <div className="field">
           <label className="label" htmlFor={`${idPrefix}-name`}>Name</label>
           <Combobox
-            id={`${idPrefix}-name`}
+            id={nameId}
             value={draft.name}
             onValueChange={(v) => set('name', v)}
             options={options}
-            optionKey={(o) => (o.kind === 'room' ? `room:${o.fragrance.id}` : `cat:${o.entry.name}|${o.entry.brand}|${o.entry.year}|${o.entry.concentration}`)}
-            renderOption={(o) => (o.kind === 'room' ? (
+            openOnFocus={wantFt}
+            optionKey={(o) => (o.kind === 'room' ? `room:${o.fragrance.id}`
+              : o.kind === 'ft' ? `ft:${o.hit.kind}:${o.hit.row}`
+              : o.kind === 'more' ? 'more'
+              : `cat:${o.entry.name}|${o.entry.brand}|${o.entry.year}|${o.entry.concentration}`)}
+            renderOption={(o) => (o.kind === 'more' ? (
+              <span className="combo-more">
+                {o.state === 'offer' ? 'Search all of Fragrantica…' : o.state === 'loading' ? 'Loading Fragrantica perfumes…' : 'Fragrantica isn’t available. Try again'}
+              </span>
+            ) : o.kind === 'room' ? (
               <>
                 <span className="combo-main">{o.fragrance.name}</span>
                 <span className="combo-sub">{o.fragrance.house} · in this room</span>
+              </>
+            ) : o.kind === 'ft' ? (
+              <>
+                <span className="combo-main">
+                  {hitName(profiles, longTail, o.hit)}
+                  <SourceBadge />
+                </span>
+                <span className="combo-sub">{hitDetail(profiles, longTail, o.hit)}</span>
               </>
             ) : (
               <>
@@ -202,47 +250,21 @@ export default function FragranceForm({
         </div>
       </div>
 
-      {offerTable && (
+      {offerFt && (!ftReady || ftHits.length === 0) && (
         <div className="ft-fallback" aria-live="polite">
-          {!wantTable ? (
-            <button type="button" className="btn-link" onClick={() => setWantTable(true)}>
-              Search all of Fragrantica ({sizeLabel(table.profiles?.table.size ?? null)})
+          {!wantFt && !ftReady ? (
+            <button type="button" className="btn-link ft-more" onClick={() => setWantFt(true)}>
+              Search all of Fragrantica
             </button>
-          ) : table.status === 'failed' || table.status === 'missing' ? (
+          ) : ftDown ? (
             <p className="muted small" role="status">
               Fragrantica search isn’t available right now.{' '}
-              <button type="button" className="btn-link" onClick={table.retry}>Try again</button>
+              <button type="button" className="btn-link" onClick={retryFt}>Try again</button>
             </p>
-          ) : !table.profiles ? (
+          ) : !ftReady ? (
             <p className="muted small" role="status">Loading Fragrantica perfumes…</p>
-          ) : tableHits.length === 0 ? (
-            <p className="muted small" role="status">No Fragrantica perfume matches “{draft.name.trim()}”. You can still type it in.</p>
           ) : (
-            <>
-              <p className="label">From Fragrantica</p>
-              <ul className="quick-list" aria-label="Fragrantica matches">
-                {tableHits.map((r) => {
-                  const t = table.profiles!.table;
-                  return (
-                    <li key={t.id[r]}>
-                      <button type="button" className="quick-item" onClick={() => pickRow(r)}>
-                        <span className="frag-row-text">
-                          <span className="frag-name">
-                            {t.name[r]}
-                            <SourceBadge label="from Fragrantica" />
-                          </span>
-                          <span className="muted small">
-                            {[t.brands[t.brand[r]], t.year[r] || null, votesLabel(t.votes[r])].filter(Boolean).join(' · ')}
-                          </span>
-                        </span>
-                        <span className="quick-plus" aria-hidden>+</span>
-                        <span className="sr-only">Fill in the form</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
+            <p className="muted small" role="status">No Fragrantica perfume matches “{draft.name.trim()}”. You can still type it in.</p>
           )}
         </div>
       )}

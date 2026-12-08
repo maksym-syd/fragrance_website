@@ -77,6 +77,10 @@
 .sr-mark { display: inline-flex; align-items: center; gap: 4px; max-width: 14ch; min-width: 0; }
 .sr-actions { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .sr-actions a { color: var(--accent); text-underline-offset: 3px; min-height: 32px; display: inline-flex; align-items: center; }
+/* Long-tail rows: quieter, no stats to show. */
+.sr-row-tail { background: transparent; border-style: dashed; }
+.sr-few { margin: 0; }
+.sr-in-room { color: var(--ink-2); font-weight: 600; }
 
 /* Note weight (thick) over the matching accord (thin). Labels stay in their own column. */
 .notes-bars { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; max-width: 460px; }

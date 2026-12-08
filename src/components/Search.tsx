@@ -1,10 +1,13 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCatalog } from '../hooks/useCatalog';
+import { useLongTail } from '../hooks/useLongTail';
 import { useProfiles } from '../hooks/useProfiles';
 import type { RoomApi } from '../hooks/useRoom';
 import { familiesForTable } from '../lib/families';
 import { SEASON_ORDER, type ProfileTable, type Profiles } from '../lib/fragrantica-format';
+import { CONCENTRATION_CODES } from '../lib/catalog';
+import { tailRowForBottle, tailRowsForSearch, tailUrl, type LongTail } from '../lib/longtail';
 import { fragranticaUrl, rowForBottle } from '../lib/profiles';
 import {
   accordForRef,
@@ -46,6 +49,8 @@ const POS_LABEL = { t: 'top', m: 'heart', b: 'base' } as const;
 /** Search tab: the whole Fragrantica table, filtered and sorted in either direction. */
 export default function Search({ api }: { api: RoomApi }) {
   const { profiles, status, error, retry } = useProfiles(true);
+  // Plain name searches also list the long tail (few votes, no details). Loads alongside.
+  const { longTail } = useLongTail(true);
   const { catalog } = useCatalog();
   const [params, setParams] = useSearchParams();
   const code = api.room!.code;
@@ -55,6 +60,16 @@ export default function Search({ api }: { api: RoomApi }) {
     () => (profiles ? roomMarks(api.fragrances, api.rankings, api.members, (f) => rowForBottle(catalog, profiles, f)) : new Map<number, RoomMark[]>()),
     [profiles, catalog, api.fragrances, api.rankings, api.members],
   );
+
+  // Long-tail rows that a room bottle stands for.
+  const inRoom = useMemo(() => {
+    const out = new Set<number>();
+    if (longTail) for (const f of api.fragrances) {
+      const r = tailRowForBottle(longTail, f);
+      if (r !== null) out.add(r);
+    }
+    return out;
+  }, [longTail, api.fragrances]);
 
   // "Want to smell" per row: the room bottle when one stands for the row, else the perfume itself.
   const tools = useShelfTools(api, catalog, profiles);
@@ -103,7 +118,7 @@ export default function Search({ api }: { api: RoomApi }) {
       </Empty>
     );
   }
-  return <SearchView profiles={profiles} code={code} marks={marks} want={want} />;
+  return <SearchView profiles={profiles} code={code} marks={marks} want={want} longTail={longTail} tailInRoom={inRoom} />;
 }
 
 function SearchLoading() {
@@ -124,7 +139,14 @@ function SearchLoading() {
 }
 
 /** Everything below the loader, driven by the URL alone. Exported for tests. */
-export function SearchView({ profiles, code, marks, want }: { profiles: Profiles; code: string; marks: Map<number, RoomMark[]>; want?: (row: number) => ReactNode }) {
+export function SearchView({ profiles, code, marks, want, longTail = null, tailInRoom }: {
+  profiles: Profiles;
+  code: string;
+  marks: Map<number, RoomMark[]>;
+  want?: (row: number) => ReactNode;
+  longTail?: LongTail | null;
+  tailInRoom?: Set<number>;
+}) {
   const t = profiles.table;
   const [params, setParams] = useSearchParams();
   const state = useMemo(() => readSearchParams(params), [params]);
@@ -132,6 +154,8 @@ export function SearchView({ profiles, code, marks, want }: { profiles: Profiles
   // Typing stays responsive: the list catches up a frame later on slow phones.
   const deferred = useDeferredValue(state);
   const result = useMemo(() => runSearch(t, profiles.byId, deferred, { rankedRows: ranked }), [t, profiles.byId, deferred, ranked]);
+  // Plain text searches only: after every table row, never filtered, sorted by numbers or smells-like.
+  const tailRows = useMemo(() => (longTail ? tailRowsForSearch(longTail, deferred) : []), [longTail, deferred]);
 
   /** Filters push a history entry (back undoes them); typing and "show more" replace. */
   const update = (patch: Partial<SearchState>, replace = false) =>
@@ -148,7 +172,11 @@ export function SearchView({ profiles, code, marks, want }: { profiles: Profiles
       <Conditions t={t} state={state} update={update} />
       <Filters t={t} state={state} update={update} />
       <SortBar t={t} state={state} result={result} update={update} />
-      <Results t={t} state={state} result={result} code={code} marks={marks} want={want} onMore={() => update({ show: state.show + PAGE }, true)} />
+      <Results
+        t={t} state={state} result={result} code={code} marks={marks} want={want}
+        tail={longTail && tailRows.length ? { lt: longTail, rows: tailRows, inRoom: tailInRoom } : null}
+        onMore={() => update({ show: state.show + PAGE }, true)}
+      />
       <Credit t={t} />
     </section>
   );
@@ -519,10 +547,23 @@ function SortBar({ t, state, result, update }: { t: ProfileTable; state: SearchS
 // Results
 // ---------------------------------------------------------------------------------------------
 
-function Results({ t, state, result, code, marks, want, onMore }: { t: ProfileTable; state: SearchState; result: SearchResult; code: string; marks: Map<number, RoomMark[]>; want?: (row: number) => ReactNode; onMore: () => void }) {
+interface TailResults {
+  lt: LongTail;
+  rows: number[];
+  inRoom?: Set<number>;
+}
+
+function Results({ t, state, result, code, marks, want, tail, onMore }: {
+  t: ProfileTable; state: SearchState; result: SearchResult; code: string; marks: Map<number, RoomMark[]>; want?: (row: number) => ReactNode;
+  tail: TailResults | null; onMore: () => void;
+}) {
   const shown = result.rows.slice(0, state.show);
+  const tailRows = tail?.rows ?? [];
+  const shownTail = tailRows.slice(0, Math.max(0, state.show - shown.length));
+  const total = result.rows.length + tailRows.length;
+  const showing = shown.length + shownTail.length;
   const bars = useMemo(() => barSpecs(t, state, result.sort), [t, state, result.sort]);
-  if (!result.rows.length) {
+  if (!total) {
     return (
       <Empty title="No perfumes match">
         {result.unknown.length > 0 ? <>Not in the data: {result.unknown.join(', ')}. </> : null}
@@ -533,18 +574,22 @@ function Results({ t, state, result, code, marks, want, onMore }: { t: ProfileTa
   return (
     <div className="stack-sm">
       <p className="small muted" role="status">
-        {fmt.format(result.rows.length)} {result.rows.length === 1 ? 'perfume' : 'perfumes'}
-        {result.rows.length > shown.length && <> · showing {fmt.format(shown.length)}</>}
+        {fmt.format(total)} {total === 1 ? 'perfume' : 'perfumes'}
+        {tailRows.length > 0 && <> ({fmt.format(tailRows.length)} with few votes)</>}
+        {total > showing && <> · showing {fmt.format(showing)}</>}
         {result.unknown.length > 0 && <> · ignored (not in the data): {result.unknown.join(', ')}</>}
       </p>
       <ol className="search-list">
         {shown.map((row, i) => (
           <ResultRow key={row} t={t} row={row} rank={i + 1} code={code} bars={bars} marks={marks.get(row)} hit={result.similar?.get(row)} want={want} />
         ))}
+        {tail && shownTail.map((row, i) => (
+          <TailRow key={`lt${row}`} lt={tail.lt} row={row} rank={shown.length + i + 1} code={code} inRoom={!!tail.inRoom?.has(row)} />
+        ))}
       </ol>
-      {result.rows.length > shown.length && (
+      {total > showing && (
         <button type="button" className="btn btn-block" onClick={onMore}>
-          Show {fmt.format(Math.min(PAGE, result.rows.length - shown.length))} more
+          Show {fmt.format(Math.min(PAGE, total - showing))} more
         </button>
       )}
     </div>
@@ -638,6 +683,37 @@ const ResultRow = memo(function ResultRow({ t, row, rank, code, bars, marks, hit
           <Link to={`/r/${code}/search?like=${fid}`}>Smells like…</Link>
           <Link to={`/r/${code}/add?fid=${fid}`}>Add to room</Link>
           {want?.(row)}
+          {url && <a href={url} target="_blank" rel="noopener noreferrer">Fragrantica <span aria-hidden>↗</span><span className="sr-only">(opens in a new tab)</span></a>}
+        </div>
+      </div>
+    </li>
+  );
+});
+
+/** A long-tail perfume: too few votes for the table, so no stats, notes bars or smells-like. */
+const TailRow = memo(function TailRow({ lt, row, rank, code, inRoom }: { lt: LongTail; row: number; rank: number; code: string; inRoom: boolean }) {
+  const fid = lt.id[row];
+  const url = safeHttpsUrl(tailUrl(lt, row));
+  const g = lt.gender[row];
+  const meta = [
+    lt.brands[lt.brand[row]], CONCENTRATION_CODES[lt.conc[row]] ?? null, lt.year[row] ? String(lt.year[row]) : null,
+    g >= 0 ? GENDER_LABEL[(['m', 'f', 'u'] as const)[g]] : null,
+  ].filter(Boolean).join(' · ');
+  const votes = lt.votes[row];
+  return (
+    <li className="sr-row sr-row-tail">
+      <span className="sr-rank" aria-hidden>{rank}</span>
+      <div className="sr-main">
+        <div className="sr-title">
+          <span className="frag-name">{lt.name[row]}</span>
+          <span className="muted small">{meta}</span>
+        </div>
+        <p className="sr-few small muted">
+          Few votes, no details yet{votes > 0 && <> · {fmt.format(votes)} {votes === 1 ? 'vote' : 'votes'}</>}
+          {inRoom && <> · <span className="sr-in-room">in this room</span></>}
+        </p>
+        <div className="sr-actions small">
+          <Link to={`/r/${code}/add?fid=${fid}`}>Add to room</Link>
           {url && <a href={url} target="_blank" rel="noopener noreferrer">Fragrantica <span aria-hidden>↗</span><span className="sr-only">(opens in a new tab)</span></a>}
         </div>
       </div>

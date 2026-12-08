@@ -7,7 +7,8 @@ interface Props<T> extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' |
   options: T[];
   optionKey: (option: T) => string;
   renderOption: (option: T) => ReactNode;
-  onPick: (option: T) => void;
+  /** Return false to keep the list open (an option that loads more, say). */
+  onPick: (option: T) => void | boolean;
   /** Show options on focus, before anything is typed. */
   openOnFocus?: boolean;
   /** Enter with no option highlighted. Without this, Enter submits the form as usual. */
@@ -30,7 +31,7 @@ export default function Combobox<T>({
   }, [current]);
 
   function pick(option: T) {
-    onPick(option);
+    if (onPick(option) === false) return;
     setOpen(false);
     setActive(-1);
   }
