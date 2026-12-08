@@ -1,0 +1,126 @@
+/* ---------- Member profiles ---------- */
+
+/* A member's name wherever it's shown: reads as the name, underlines on hover. */
+.member-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.member-link:hover { color: var(--accent); text-decoration-color: var(--accent); }
+th .member-link { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+/* "You" in the room header: your own profile. */
+.room-you {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 10px 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.room-you:hover { border-color: var(--accent); }
+.room-you.active { border-color: var(--accent); color: var(--accent); }
+.room-you-avatar {
+  width: 24px; height: 24px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 13px;
+}
+
+/* Header */
+.profile-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 14px;
+  align-items: center;
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.profile-avatar { width: 64px; height: 64px; font-size: 1.9rem; }
+.profile-id { display: grid; gap: 2px; min-width: 0; }
+.profile-name { overflow-wrap: anywhere; }
+.profile-counts { color: var(--ink-2); }
+.profile-about, .profile-editor { grid-column: 1 / -1; min-width: 0; }
+.profile-about { display: grid; gap: 12px; justify-items: start; }
+.profile-bio { white-space: pre-line; overflow-wrap: anywhere; max-width: 40em; }
+.profile-signature { display: grid; gap: 2px; }
+.profile-sig-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+@media (min-width: 640px) {
+  .profile-head { grid-template-columns: auto minmax(0, 1fr) auto; padding: 22px 24px; }
+  .profile-about { grid-column: 2 / -1; }
+}
+
+/* Editor */
+.profile-editor { box-shadow: none; }
+.profile-editor textarea {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  resize: vertical;
+}
+.profile-editor textarea::placeholder { color: var(--muted); }
+.profile-editor textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent); }
+.profile-count { justify-self: end; color: var(--muted); }
+.profile-count.is-low { color: var(--danger); }
+.profile-sig-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface));
+}
+
+/* Wearing */
+.wear-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.wear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.wear-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.wear-note { color: var(--ink-2); overflow-wrap: anywhere; }
+.wear-time { flex: none; }
+.wear-remove { flex: none; }
+.wear-history > h3 { margin-top: 8px; }
+.wear-day { display: grid; gap: 6px; }
+.wear-day-label { font-weight: 600; color: var(--ink-2); }
+
+/* Top tiers */
+.profile-tiers { display: grid; gap: 10px; }
+.profile-tier { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
+.profile-tier > .tier-letter { margin-top: 6px; }
+.profile-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.profile-chips .chip { font: inherit; }
+
+.profile-empty-links { justify-content: center; }
+.nose-profile { color: var(--ink-2); }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { formatScore, SCALE_LEGEND, tierForValue, type TagRow } from '../lib/overlap';
 import { PULL, sortByCommon, sortByDivide, tagInsights, withLift, type Baseline } from '../lib/taste';
 import type { Member } from '../lib/types';
+import MemberLink from './MemberLink';
 import { SectionHead, TierLetter } from './ui';
 
 type Order = 'divide' | 'common';
@@ -84,7 +85,7 @@ export default function TagTable({
               <thead>
                 <tr>
                   <th scope="col" className="sticky-col">{noun}</th>
-                  {members.map((m) => <th key={m.id} scope="col" className="ellipsis">{m.display_name}</th>)}
+                  {members.map((m) => <th key={m.id} scope="col" className="ellipsis"><MemberLink member={m} /></th>)}
                 </tr>
               </thead>
               <tbody>

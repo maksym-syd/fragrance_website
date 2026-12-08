@@ -5,6 +5,7 @@ import AddFragrance from '../components/AddFragrance';
 import MembersPanel from '../components/MembersPanel';
 import MyTiers from '../components/MyTiers';
 import Overlap from '../components/Overlap';
+import Profile from '../components/Profile';
 import Search from '../components/Search';
 import TierSheet from '../components/TierSheet';
 import WantToSmell from '../components/WantToSmell';
@@ -12,6 +13,8 @@ import { CopyButton, useDocumentTitle } from '../components/ui';
 import { signOut } from '../hooks/useAuth';
 import { useRoom, type Notice, type RoomApi, type SaveStatus } from '../hooks/useRoom';
 import { defaultDisplayName, normalizeCode } from '../lib/normalize';
+import { profilePath } from '../lib/profile';
+import { initialOf } from '../lib/profile-view';
 import { searchFromNotesParams } from '../lib/search';
 import { NOTICE_MS } from '../lib/roomState';
 
@@ -45,7 +48,12 @@ const SECTION_TITLE: Record<string, string> = { overlap: 'Overlap', search: 'Sea
 function roomTitle(api: RoomApi, pathname: string) {
   if (api.status === 'loading') return undefined;
   if (!api.room || api.status !== 'ready') return 'Join room';
-  const section = SECTION_TITLE[pathname.split('/')[3] ?? ''] ?? 'My tiers';
+  const parts = pathname.split('/');
+  if (parts[3] === 'm') {
+    const member = api.members.find((m) => m.id === parts[4]);
+    return `${member?.display_name ?? 'Not in this room'} – ${api.room.name}`;
+  }
+  const section = SECTION_TITLE[parts[3] ?? ''] ?? 'My tiers';
   return `${section} – ${api.room.name}`;
 }
 
@@ -91,6 +99,12 @@ function RoomView({ api }: { api: RoomApi }) {
             {api.members.length} {api.members.length === 1 ? 'member' : 'members'} · {api.fragrances.length}{' '}
             {api.fragrances.length === 1 ? 'fragrance' : 'fragrances'}
           </span>
+          {api.me && (
+            <NavLink to={profilePath(room.code, api.me.id)} className="room-you">
+              <span className="room-you-avatar" aria-hidden>{initialOf(api.me.display_name)}</span>
+              You<span className="sr-only">r profile</span>
+            </NavLink>
+          )}
         </div>
         <nav className="tabs" aria-label="Room sections">
           <NavLink end to={base} className="tab">My tiers</NavLink>
@@ -115,6 +129,7 @@ function RoomView({ api }: { api: RoomApi }) {
         <Route path="notes" element={<NotesRedirect base={base} />} />
         <Route path="add" element={<AddFragrance api={api} onOpen={setOpenId} />} />
         <Route path="members" element={<MembersPanel api={api} />} />
+        <Route path="m/:memberId" element={<ProfileRoute api={api} onOpen={setOpenId} />} />
         <Route path="*" element={<Navigate to={base} replace />} />
       </Routes>
 
@@ -127,6 +142,11 @@ function RoomView({ api }: { api: RoomApi }) {
       {open && <TierSheet api={api} fragrance={open} onClose={closeSheet} />}
     </div>
   );
+}
+
+function ProfileRoute({ api, onOpen }: { api: RoomApi; onOpen: (id: string) => void }) {
+  const { memberId = '' } = useParams();
+  return <Profile key={memberId} api={api} memberId={memberId} onOpen={onOpen} />;
 }
 
 /** Old Notes-tab links (?family=oud&min=…) open the matching search. */

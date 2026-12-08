@@ -5,6 +5,7 @@ import './styles.css';
 import './catalog.css';
 import './search.css';
 import './wants.css';
+import './profile.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -25,6 +25,7 @@ import { Empty, SectionHead, TierLetter } from './ui';
 import AccordsSection from './AccordsSection';
 import ForYou from './ForYou';
 import FragRow from './FragRow';
+import MemberLink from './MemberLink';
 import TagTable from './TagTable';
 import VersusChart from './VersusChart';
 import YourNose from './YourNose';
@@ -360,7 +361,7 @@ function SimilarityMap({ members, matrix }: { members: Member[]; matrix: ReturnT
           <tbody>
             {members.map((row, i) => (
               <tr key={row.id}>
-                <th scope="row" className="ellipsis" title={row.display_name}>{row.display_name}</th>
+                <th scope="row" className="ellipsis" title={row.display_name}><MemberLink member={row} /></th>
                 {members.map((col, j) => {
                   const cell = matrix[i][j];
                   if (i === j) return <td key={col.id} className="heat-self" aria-label="Same person">—</td>;
@@ -475,7 +476,7 @@ function SideBySide({
               <tr>
                 <th scope="col" className="sticky-col">Fragrance</th>
                 <th scope="col">Avg</th>
-                {members.map((m) => <th key={m.id} scope="col" className="ellipsis">{m.display_name}</th>)}
+                {members.map((m) => <th key={m.id} scope="col" className="ellipsis"><MemberLink member={m} /></th>)}
               </tr>
             </thead>
             <tbody>

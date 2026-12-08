@@ -3,24 +3,30 @@ import { Link } from 'react-router-dom';
 import { formatScore, SCALE_LEGEND, type RankIndex } from '../lib/overlap';
 import { MIN_RANKED, MIN_STREAK, MIN_TAG, nose, type NoseItem, type Strictness } from '../lib/taste';
 import type { Fragrance, Member } from '../lib/types';
+import MemberLink from './MemberLink';
 import { SectionHead } from './ui';
 
 /**
  * One person's taste, relative to their own habits: what pulls them in, what puts them off, how
  * generously they rank, and any perfumer or house streak. Thin data shows an empty state, not noise.
+ * With `personId`, it shows that member only, with no picker (a profile page); without it, a
+ * picker starts on me.
  */
 export default function YourNose({
   meId,
   members,
   fragrances,
   idx,
+  personId,
 }: {
   meId: string;
   members: Member[];
   fragrances: Fragrance[];
   idx: RankIndex;
+  personId?: string;
 }) {
-  const [who, setWho] = useState(meId);
+  const [picked, setWho] = useState(meId);
+  const who = personId ?? picked;
   const person = members.find((m) => m.id === who) ?? members[0];
   const isMe = person.id === meId;
   const n = useMemo(() => nose(person.id, fragrances, idx), [person.id, fragrances, idx]);
@@ -32,9 +38,12 @@ export default function YourNose({
 
   return (
     <section className="stack-sm">
-      <SectionHead title="Your nose" hint={n.enough ? `${n.ranked} ranked` : undefined} />
+      <SectionHead
+        title={personId && !isMe ? 'Their nose' : 'Your nose'}
+        hint={n.enough ? `${n.ranked} ranked` : undefined}
+      />
 
-      {members.length > 1 && (
+      {!personId && members.length > 1 && (
         <div className="seg seg-scroll" role="group" aria-label="Whose nose">
           {members.map((m) => (
             <button key={m.id} type="button" aria-pressed={m.id === person.id} onClick={() => setWho(m.id)}>
@@ -42,6 +51,11 @@ export default function YourNose({
             </button>
           ))}
         </div>
+      )}
+      {!personId && !isMe && (
+        <p className="small nose-profile">
+          <MemberLink member={person} className="btn-link" />’s profile
+        </p>
       )}
 
       {!n.enough ? (
