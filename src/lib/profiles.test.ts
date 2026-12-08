@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeCatalog, type CatalogFile } from './catalog';
 import type { ProfileCompositionFile, ProfileCoreFile } from './fragrantica-format';
-import type { NoteFile } from './notes-format';
 import {
   decodeProfiles, entryForBottle, entryForFid, entryFromRow, loadProfiles, peekProfiles, profileAt, profileById, profileFor,
   resetProfiles, rowForBottle, slugAt, slugRule, splitConcentration,
@@ -72,12 +71,6 @@ describe('decodeProfiles', () => {
   it('builds slugs from names, with listed exceptions', () => {
     expect(slugRule("Café d'Or N°5")).toBe('Cafe-d-Or-N-5');
     expect(slugAt(t, profiles.byId.get(900040)!)).toBe('Haus-Muster/Black-Crown-Haus-Edition');
-    // Agrees with the Notes tab fixture for every perfume both have.
-    const notes = read<NoteFile>('notes/n/agarwood-oud-fixture.json');
-    for (const row of notes.rows) {
-      const r = profiles.byId.get(row[0]);
-      if (r !== undefined && row[0] !== 900040) expect(slugAt(t, r)).toBe(row[12]);
-    }
   });
 
   it('only links similar perfumes that are rows of the table', () => {

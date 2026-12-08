@@ -250,15 +250,13 @@ To rebuild, download both CSVs (kept out of git) and run `npm run build-catalog 
 - **Licence:** the TidyTuesday repository is CC0 1.0, but its page for this dataset states no licence for the data itself, and CC0 can only waive rights the repository's authors hold. It doesn't grant anything over Parfumo's content. Check Parfumo's terms and the Kaggle dataset's licence before relying on this data for anything beyond a private friend group.
 - **Fragrantica data:** from the [Fragrantica Perfumes Kaggle dataset](https://www.kaggle.com/datasets/ledecanteur/fragrantica-perfumes), CC BY-NC-SA 4.0. The table files and the Fragrantica parts of the catalog fall under it (see `public/catalog/LICENSE.md`), unlike the MIT app code: non-commercial use only, with attribution, and derived data under the same licence.
 
-## Note index
+## Search and note families
 
-The Search tab (`/r/:code/search`, which replaced the Notes tab; old `/notes` links redirect) reads the Fragrantica perfume table in `public/catalog/` (`src/lib/fragrantica-format.ts`) and derives note families from it at runtime with the same rules as the notes build (`src/lib/families.ts`). It no longer reads `public/notes/`, which stays for now: `index-<hash>.json` `index-<hash>.json` lists every note (spelled exactly as on Fragrantica) and every note family, and each note or family has its own file of perfumes ranked by how prominent that note is (community-voted weight, then votes). The format is in `src/lib/notes-format.ts`.
+The Search tab (`/r/:code/search`; it replaced the Notes tab, and old `/notes` links redirect) runs over the Fragrantica perfume table above, entirely in the browser: text, note/family/accord weights, filters, sorts in both directions and "smells like" (`src/lib/search.ts`, `src/lib/similar.ts`).
 
-To rebuild, download `perfumes.csv` from the [Fragrantica Perfumes Kaggle dataset](https://www.kaggle.com/datasets/ledecanteur/fragrantica-perfumes) (kept out of git) and run `npm run build-notes -- /path/to/perfumes.csv`. Same CSV, same bytes.
-
-- **What's in it:** perfumes with at least 20 votes and at least one voted note. Each file is **not** the complete list: a note file holds the top 300 perfumes for that note and a family file the top 1000. Rows are chosen by the note's weight, then votes (weight tops out at 100 for thousands of perfumes, so among ties the most-voted are kept), and shown by weight, then the matching accord's strength, then votes. The dataset has no per-note vote counts, only the 0–100 weight. Filters in the UI run on those rows. The caps are `DEFAULTS` in `scripts/lib/fragrantica.ts`.
-- **Families** group spellings and varieties (Oud = Agarwood (Oud), Oud, Agarwood, Cambodian Oud, ...) without renaming anything. Review them in `docs/notes-families.md` and correct them in the tables in `src/lib/families.ts` (shared by the notes build and Search).
-- **Licence:** these data files are CC BY-NC-SA 4.0 (see `public/notes/LICENSE.md`), unlike the MIT app code.
+- **Families** group spellings and varieties (Oud = Agarwood (Oud), Oud, Agarwood, Cambodian Oud, ...) without renaming anything: every original note name stays searchable. Search and For you derive them from the table at runtime (`familiesForTable` in `src/lib/families.ts`). Review them in `docs/notes-families.md`, regenerated from the built table by `npm run families-doc`, and correct them in the tables in `src/lib/families.ts`.
+- **Weight** is the dataset's 0–100 community-voted prominence, relative to the perfume's strongest note (100). There are no per-note vote counts.
+- **Scale check:** `npm run bench:search` times filters, sorts and "smells like" on a synthetic 56k-row table.
 
 ## Security notes
 - The anon key is public by design. RLS is what protects the data, and every table has it enabled with no access for signed-out users.
@@ -279,7 +277,7 @@ scripts/backup.ts                 read-only full JSON backup of all tables + aud
 scripts/backup.launchd.plist.example  weekly backup on this Mac (see Scheduled backups)
 scripts/restore.ts                insert-only restore of one room from audit_log or a backup (logic in scripts/lib/restore.ts)
 scripts/build-catalog.ts          Parfumo + Fragrantica CSVs -> public/catalog/ + docs/fragrantica-links.md, docs/accord-mapping.md (logic in scripts/lib/)
-scripts/build-notes.ts            Fragrantica CSV -> public/notes/ + docs/notes-families.md (logic in scripts/lib/fragrantica.ts)
+scripts/families-doc.ts           built table -> docs/notes-families.md (rules in src/lib/families.ts)
 scripts/backfill-details.ts       plan, then apply, fragrance details (logic in scripts/lib/)
 src/lib/overlap.ts                pure scoring math (+ overlap.test.ts)
 src/lib/taste.ts                  baselines, lift, Your nose, table readings, You vs friend grid (+ taste.test.ts)
