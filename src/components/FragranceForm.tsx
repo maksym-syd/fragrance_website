@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import './addflow.css';
 import { useCatalog } from '../hooks/useCatalog';
 import { useProfiles } from '../hooks/useProfiles';
-import { FEW_MATCHES, rowKey, searchTable, sizeLabel, votesLabel } from '../lib/addflow';
+import { entryForRow, FEW_MATCHES, rowKey, searchTable, sizeLabel, votesLabel } from '../lib/addflow';
 import { searchCatalog, suggestTerms, type CatalogEntry } from '../lib/catalog';
 import {
   applyEntry, draftToFragrance, EMPTY_DRAFT, nameOptions, popularEntries, roomVocab, validYear, withPending,
@@ -10,7 +10,6 @@ import {
 } from '../lib/details';
 import { dedupeKey } from '../lib/normalize';
 import { POPULAR } from '../lib/popular';
-import { entryFromRow } from '../lib/profiles';
 import { fold, looseKey } from '../lib/reference';
 import { CONCENTRATIONS, type Fragrance, type FragrancePatch } from '../lib/types';
 import Combobox from './Combobox';
@@ -90,7 +89,7 @@ export default function FragranceForm({
   }, [table.profiles, offerTable, wantTable, draft.name, options, taken]);
 
   function pickRow(row: number) {
-    const entry = entryFromRow(table.profiles!.table, row);
+    const entry = entryForRow(catalog, table.profiles!, row);
     setDraft(applyEntry(draft, entry, lastPick.current));
     lastPick.current = entry;
   }

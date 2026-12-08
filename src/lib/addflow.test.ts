@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseFid, prefillFor, resolvePrefill, rowKey, searchTable, sizeLabel, votesLabel } from './addflow';
+import { entryForRow, parseFid, prefillFor, resolvePrefill, rowKey, searchTable, sizeLabel, votesLabel } from './addflow';
 import { decodeCatalog, type CatalogFile } from './catalog';
 import { applyEntry, draftToFragrance, EMPTY_DRAFT } from './details';
 import type { ProfileCompositionFile, ProfileCoreFile } from './fragrantica-format';
@@ -59,6 +59,22 @@ describe('prefill for ?fid=', () => {
     expect(resolvePrefill('abc', null, 'loading', null, 'idle')).toEqual({ kind: 'unknown' });
     expect(resolvePrefill(String(tableOnly), catalog, 'ready', null, 'failed')).toEqual({ kind: 'unknown' });
     expect(resolvePrefill(null, catalog, 'ready', profiles, 'ready')).toEqual({ kind: 'none' });
+  });
+});
+
+describe('entryForRow', () => {
+  it('uses the linked catalog entry when there is one', () => {
+    const r = profiles.byId.get(900004)!;
+    const e = entryForRow(catalog, profiles, r);
+    expect(e).toBe(catalog.byFid.get(900004)![0]);
+    expect(e.source).toBe('parfumo');
+  });
+
+  it('falls back to the table row when the catalog has no entry for it, or no catalog loaded', () => {
+    const r = rowOf('Night Garden', 'Maison Exemple');
+    expect(catalog.byFid.has(t.id[r])).toBe(false);
+    expect(entryForRow(catalog, profiles, r)).toEqual(entryFromRow(t, r));
+    expect(entryForRow(null, profiles, profiles.byId.get(900004)!)).toEqual(entryFromRow(t, profiles.byId.get(900004)!));
   });
 });
 

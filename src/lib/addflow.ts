@@ -36,6 +36,14 @@ export function prefillFor(catalog: Catalog | null, fid: number, table: Profiles
   return { kind: 'entry', entry: catalog ? entryForFid(catalog, fid, table)! : entryFromRow(table.table, row) };
 }
 
+/**
+ * The entry a Fragrantica search hit fills the form with: the catalog entry linked to its id when
+ * there is one (catalog data wins), else the table row itself.
+ */
+export function entryForRow(catalog: Catalog | null, p: Profiles, row: number): CatalogEntry {
+  return (catalog && entryForFid(catalog, p.table.id[row], p)) || entryFromRow(p.table, row);
+}
+
 export type PrefillState = Prefill | { kind: 'none' } | { kind: 'loading' };
 
 /**
