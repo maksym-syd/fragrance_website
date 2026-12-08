@@ -414,7 +414,7 @@ function NamePicker({ t, kind, label, values, onChange }: { t: ProfileTable; kin
 function Filters({ t, state: s, update }: { t: ProfileTable; state: SearchState; update: (p: Partial<SearchState>) => void }) {
   const n = activeFilters(s);
   return (
-    <details className="search-filters" open={n > 0 || undefined}>
+    <details className="search-filters">
       <summary>
         Filters{n > 0 && <span className="pill pill-accent">{n} on</span>}
       </summary>
@@ -452,7 +452,7 @@ function Filters({ t, state: s, update }: { t: ProfileTable; state: SearchState;
 // ---------------------------------------------------------------------------------------------
 
 const SCALAR_LABEL: Record<string, string> = {
-  popularity: 'Popularity (owned + wanted)', votes: 'Rating votes', rating: 'Rating', year: 'Year', longevity: 'Longevity', sillage: 'Sillage',
+  popularity: 'Popularity', votes: 'Rating votes', rating: 'Rating', year: 'Year', longevity: 'Longevity', sillage: 'Sillage',
   value: 'Value for money', name: 'Name', winter: 'Winter share', spring: 'Spring share', summer: 'Summer share', autumn: 'Autumn share', day: 'Day share',
 };
 

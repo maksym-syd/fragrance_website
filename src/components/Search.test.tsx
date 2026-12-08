@@ -58,9 +58,9 @@ describe('SearchView', () => {
     expect(html).toContain('aria-label="Ranked here: Mksm S, V B"');
   });
 
-  it('opens the filter panel when a filter is on, and says what is ignored', () => {
+  it('counts active filters on the closed panel, and says what is ignored', () => {
     const html = render('g=u&n=Unobtainium');
-    expect(html).toMatch(/<details class="search-filters" open="">/);
+    expect(html).toContain('<details class="search-filters"><summary>');
     expect(text(html)).toContain('1 on');
     expect(text(html)).toContain('ignored (not in the data): Unobtainium');
   });
