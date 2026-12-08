@@ -127,7 +127,7 @@ export function buildCatalog(entries: CatalogEntry[], vocab: Pick<Catalog, 'bran
   const sorted = [...entries].sort((a, b) => b.pop - a.pop || a.name.localeCompare(b.name));
   const names = sorted.map((e) => fold(e.name));
   const hay = sorted.map((e, i) => ` ${names[i]} ${fold(e.brand)}`);
-  return {
+  const catalog: Catalog = {
     entries: sorted,
     names,
     hay,
@@ -136,6 +136,8 @@ export function buildCatalog(entries: CatalogEntry[], vocab: Pick<Catalog, 'bran
     byKey: indexByKey(sorted),
     byFid: indexByFid(sorted),
   };
+  nameOrder(catalog); // at load, not on the first keystroke
+  return catalog;
 }
 
 export function decodeCatalog(f: CatalogFile): Catalog {
@@ -195,6 +197,48 @@ function matchTier(hay: string, name: string, q: string, tokens: string[]): numb
   return 4;
 }
 
+// Entry indexes sorted by folded name (code-unit order), so the entries whose name starts with a
+// query are one contiguous run. Built once per catalog, on first use.
+const nameOrders = new WeakMap<Catalog, Uint32Array>();
+
+function nameOrder(catalog: Catalog): Uint32Array {
+  let order = nameOrders.get(catalog);
+  if (!order) {
+    const names = catalog.names;
+    order = Uint32Array.from(names.keys()).sort((a, b) => (names[a] < names[b] ? -1 : names[a] > names[b] ? 1 : a - b));
+    nameOrders.set(catalog, order);
+  }
+  return order;
+}
+
+/**
+ * Tiers 0 (exact name) and 1 (name prefix) straight from the sorted names. When they alone fill
+ * the result, nothing in a later tier can appear, so this is exactly what the full scan returns,
+ * without scanning: short queries like "e" are the slow ones and nearly always end here.
+ */
+function prefixShortcut(catalog: Catalog, q: string, limit: number): CatalogEntry[] | null {
+  const order = nameOrder(catalog);
+  const names = catalog.names;
+  let lo = 0;
+  let hi = order.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (names[order[mid]] < q) lo = mid + 1;
+    else hi = mid;
+  }
+  const hits: number[] = [];
+  for (let k = lo; k < order.length && names[order[k]].startsWith(q); k++) hits.push(order[k]);
+  if (hits.length < limit) return null;
+  hits.sort((a, b) => a - b); // catalog order: most popular first
+  const exact: CatalogEntry[] = [];
+  const prefix: CatalogEntry[] = [];
+  for (const i of hits) {
+    const bucket = names[i] === q ? exact : prefix;
+    if (bucket.length < limit) bucket.push(catalog.entries[i]);
+  }
+  return [...exact, ...prefix].slice(0, limit);
+}
+
 /**
  * Ranked by how well the text matches, then popularity. One pass with fixed-size buckets and no
  * sort, so it stays cheap on every keystroke even for a single letter.
@@ -202,6 +246,8 @@ function matchTier(hay: string, name: string, q: string, tokens: string[]): numb
 export function searchCatalog(catalog: Catalog, query: string, limit = 8): CatalogEntry[] {
   const q = fold(query);
   if (!q) return [];
+  const quick = prefixShortcut(catalog, q, limit);
+  if (quick) return quick;
   const tokens = q.split(' ');
   const squashed = squash(q);
   const buckets: CatalogEntry[][] = [[], [], [], [], [], []];

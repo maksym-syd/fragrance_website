@@ -181,3 +181,36 @@ describe('loadProfiles', () => {
     await expect(loadProfiles(ok(), files)).resolves.toBeTruthy();
   });
 });
+
+describe('the shipped perfume table', () => {
+  // Imported lazily so the fixture tests above don't depend on a build having run.
+  it('decodes, stays in budget and covers the catalog', async () => {
+    const { PROFILE_FILES } = await import('./profiles-manifest');
+    const { CATALOG_FILE } = await import('./catalog-manifest');
+    const { ACCORD_MAP } = await import('./accord-map');
+    const { gzipSync } = await import('node:zlib');
+    expect(PROFILE_FILES).not.toBeNull();
+    const file = (name: string) => readFileSync(new URL(`../../public/catalog/${name}`, import.meta.url));
+    const coreBody = file(PROFILE_FILES!.core);
+    const compBody = file(PROFILE_FILES!.composition);
+    expect(gzipSync(coreBody).length + gzipSync(compBody).length).toBeLessThan(4_300_000);
+    const p = decodeProfiles(JSON.parse(coreBody.toString()), JSON.parse(compBody.toString()));
+    expect(p.table.size).toBeGreaterThan(50_000);
+    expect(p.table.minVotes).toBe(20);
+
+    const aventus = [...p.byId.keys()].map((id) => profileById(p, id)!).find((x) => x.name === 'Aventus' && x.brand === 'Creed')!;
+    expect(aventus.url).toMatch(/^https:\/\/www\.fragrantica\.com\/perfume\/Creed\/Aventus-\d+\.html$/);
+    expect(aventus.notes.length).toBeGreaterThan(5);
+    expect(aventus.similar.length).toBeGreaterThan(0);
+
+    // Every Fragrantica accord has a reviewed mapping entry (null counts: reviewed and dropped).
+    expect(p.table.accords.filter((a) => !(a in ACCORD_MAP))).toEqual([]);
+
+    // Every Fragrantica-only catalog entry has its table row; a bottle saved from one resolves back.
+    const real = decodeCatalog(JSON.parse(file(CATALOG_FILE).toString()) as CatalogFile);
+    const only = real.entries.filter((e) => e.source === 'fragrantica');
+    expect(only.filter((e) => !p.byId.has(e.fid!))).toEqual([]);
+    const misses = only.filter((e) => rowForBottle(real, p, { name: e.name, house: e.brand, concentration: e.concentration, release_year: e.year }) !== p.byId.get(e.fid!));
+    expect(misses.length / only.length).toBeLessThan(0.01);
+  });
+});

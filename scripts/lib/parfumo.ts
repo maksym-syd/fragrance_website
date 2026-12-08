@@ -21,6 +21,12 @@ export interface SourceRow {
   url: string;
   /** Earlier catalog spellings of this name (the digit-less ones, see repairName). Lookup only. */
   aliases?: string[];
+  /** Linked Fragrantica id (scripts/lib/link.ts). */
+  fid?: number | null;
+  /** Rows added from Fragrantica only. Default Parfumo. */
+  source?: 'parfumo' | 'fragrantica';
+  /** Notes with no known position (Fragrantica-only rows without a pyramid). */
+  flat?: string[];
 }
 
 export interface CleanStats {
@@ -69,7 +75,7 @@ const NON_FRAGRANCE = new RegExp(
 
 // Only unambiguous product phrases are trusted in a NAME; "Tonic" or "Mist" alone can be a
 // perfume's title, so those are only trusted in the Concentration column.
-const NON_FRAGRANCE_NAME =
+export const NON_FRAGRANCE_NAME =
   /\b(after[ -]?shave|aftershave|apr[eè]s[ -]rasage|body (spray|mist|splash|lotion|cream)|hair (mist|perfume|fragrance)|fragrance mist|solid (perfume|parfum|fragrance|cologne)|parfum solide|deodorant|shower gel|very cool spray)\b/i;
 
 /** Source concentration text -> the app's four values. Anything else (colognes, oils) is null. */
@@ -195,6 +201,9 @@ const COMPANIES = new Set(
   ].map((s) => s.toLowerCase()),
 );
 
+/** A fragrance supplier credited in place of a person ("Givaudan", "IFF"). */
+export const isCompany = (name: string) => COMPANIES.has(name.trim().toLowerCase());
+
 /** "Valery Sokolov / Валерий Соколов" -> "Valery Sokolov"; companies and role labels go. */
 export function cleanPerfumers(raw: string): string[] {
   const out = new Set<string>();
@@ -304,13 +313,14 @@ function dictionary(values: string[]): { list: string[]; index: Map<string, numb
 export function encodeCatalog(input: SourceRow[], generated: string): CatalogFile {
   const rows = [...input].sort((a, b) => a.brand.localeCompare(b.brand) || a.name.localeCompare(b.name));
   const brands = dictionary(rows.map((r) => r.brand));
-  const notes = dictionary(rows.flatMap((r) => [...r.top, ...r.heart, ...r.base]));
+  const notes = dictionary(rows.flatMap((r) => [...r.top, ...r.heart, ...r.base, ...(r.flat ?? [])]));
   const accords = dictionary(rows.flatMap((r) => r.accords));
   const perfumers = dictionary(rows.flatMap((r) => r.perfumers));
   const ids = (list: string[], d: { index: Map<string, number> }) => list.map((v) => d.index.get(v)!);
   const alias = rows.flatMap((r, i): Array<[number, string[]]> => (r.aliases?.length ? [[i, r.aliases]] : []));
+  const flat = rows.flatMap((r, i): Array<[number, number[]]> => (r.flat?.length ? [[i, ids(r.flat, notes)]] : []));
   return {
-    version: 1,
+    version: 2,
     generated,
     brands: brands.list,
     notes: notes.list,
@@ -327,5 +337,8 @@ export function encodeCatalog(input: SourceRow[], generated: string): CatalogFil
     base: rows.map((r) => ids(r.base, notes)),
     perf: rows.map((r) => ids(r.perfumers, perfumers)),
     ...(alias.length ? { alias } : {}),
+    fid: rows.map((r) => r.fid ?? 0),
+    src: rows.map((r) => (r.source === 'fragrantica' ? 1 : 0)),
+    ...(flat.length ? { flat } : {}),
   };
 }

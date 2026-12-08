@@ -215,13 +215,27 @@ describe('loadCatalog', () => {
 describe('the shipped catalog file', () => {
   const body = readFileSync(resolve(__dirname, '../../public/catalog', CATALOG_FILE));
   const real = decodeCatalog(JSON.parse(body.toString()) as CatalogFile);
+  const first = (q: string) => searchCatalog(real, q)[0];
 
   it('stays well under the size budget', () => {
-    expect(gzipSync(body).length).toBeLessThan(1_200_000);
+    // 1.35 MB since v2: +11k Fragrantica-only entries and the fid column. The table shards are
+    // separate files, loaded only by the features that need them.
+    expect(gzipSync(body).length).toBeLessThan(1_500_000);
+  });
+
+  it('links to Fragrantica and carries Fragrantica-only entries', () => {
+    const linked = real.entries.filter((e) => e.fid).length;
+    expect(linked / real.entries.length).toBeGreaterThan(0.6);
+    const only = real.entries.filter((e) => e.source === 'fragrantica');
+    expect(only.length).toBeGreaterThan(5_000);
+    expect(only.every((e) => e.fid)).toBe(true);
+    // Stored accords stay in the Parfumo vocabulary (accord-map.ts).
+    const parfumo = new Set(real.entries.filter((e) => e.source === 'parfumo').flatMap((e) => e.accords));
+    expect(only.flatMap((e) => e.accords).filter((a) => !parfumo.has(a))).toEqual([]);
+    expect(first('lost cherry')).toMatchObject({ name: 'Lost Cherry', brand: 'Tom Ford', source: 'fragrantica' });
   });
 
   it('finds real bottles the way people type them', () => {
-    const first = (q: string) => searchCatalog(real, q)[0];
     expect(first('Terre d Hermes')).toMatchObject({ name: "Terre d'Hermès", brand: 'Hermès' });
     expect(first('aventus').name).toBe('Aventus');
     expect(first('mojave ghost')).toMatchObject({ name: 'Mojave Ghost', concentration: 'EDP', year: 2014 });
@@ -245,11 +259,42 @@ describe('the shipped catalog file', () => {
     expect(real.entries.filter((e) => /\b(After ?Shave|Hair Perfume|Body Spray|Solid Perfume)\b/i.test(e.name))).toEqual([]);
   });
 
+  it('returns exactly what a full scan returns', () => {
+    // The sorted-name shortcut must never change a result. Reference: the scan alone.
+    const scan = (q: string, limit = 8) => {
+      const f = fold(q);
+      const tokens = f.split(' ');
+      const buckets: CatalogEntry[][] = [[], [], [], [], [], []];
+      real.entries.forEach((e, i) => {
+        const hay = real.hay[i];
+        const name = real.names[i];
+        let tier = -1;
+        if (tokens.every((t) => hay.includes(t))) {
+          tier = name === f ? 0 : name.startsWith(f) ? 1 : tokens.every((t) => ` ${name}`.includes(` ${t}`)) ? 2 : tokens.every((t) => hay.includes(` ${t}`)) ? 3 : 4;
+        } else if (f.replace(/ /g, '').length >= 3 && real.squashed[i].includes(f.replace(/ /g, ''))) tier = 5;
+        if (tier !== -1 && buckets[tier].length < limit) buckets[tier].push(e);
+      });
+      return buckets.flat().slice(0, limit);
+    };
+    const queries = ['a', 'e', 'z', '1', 'th', 'la', 'sau', 'sauvage', 'terre d', 'hermes', 'chanel n', 'lost ch', 'oud', 'x', 'q', 'no'];
+    for (const q of queries) expect(searchCatalog(real, q).map((e) => `${e.name}|${e.brand}|${e.year}`), q).toEqual(scan(q).map((e) => `${e.name}|${e.brand}|${e.year}`));
+  });
+
   it('is fast enough to run on every keystroke', () => {
-    const queries = ['a', 'e', 'th', 'sau', 'terre d', 'hermes', 'zzzzzz', 'chanel n', 'maison francis k'];
-    const start = performance.now();
-    for (let i = 0; i < 5; i++) for (const q of queries) searchCatalog(real, q);
-    const perQuery = (performance.now() - start) / (queries.length * 5);
-    expect(perQuery).toBeLessThan(16); // one frame, with a wide margin on a laptop
+    // Median of 9 runs per query after a warm-up, so a busy machine (the whole suite runs in
+    // parallel) can't fail it with one slow run. Measured alone on a laptop: median query
+    // ~0.2 ms, slowest ~2.7 ms; the budget is one 16 ms frame.
+    const queries = ['a', 'e', 'th', 'sau', 'terre d', 'hermes', 'zzzzzz', 'chanel n', 'maison francis k', 'lost ch'];
+    for (let i = 0; i < 3; i++) for (const q of queries) searchCatalog(real, q);
+    const medians = queries.map((q) => {
+      const times: number[] = [];
+      for (let i = 0; i < 9; i++) {
+        const start = performance.now();
+        searchCatalog(real, q);
+        times.push(performance.now() - start);
+      }
+      return times.sort((a, b) => a - b)[4];
+    });
+    expect(Math.max(...medians)).toBeLessThan(16);
   });
 });

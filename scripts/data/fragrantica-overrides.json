@@ -1,0 +1,4 @@
+{
+  "_readme": "Catalog key (name|house|concentration|year, as docs/fragrantica-links.md prints it) -> Fragrantica id, or null to block a link. Reviewed by hand; rebuild with npm run build-catalog.",
+  "links": {}
+}

@@ -1,0 +1,179 @@
+// Joins the Parfumo catalog and the Fragrantica table: Fragrantica-only catalog rows, a
+// popularity scale they share with Parfumo rows, and the review documents. Pure.
+import { ACCORD_MAP, toParfumoAccords } from '../../src/lib/accord-map';
+import { normalizeNote } from '../../src/lib/overlap';
+import { splitConcentration } from '../../src/lib/profiles';
+import { canonicalHouse, fold, looseKey } from '../../src/lib/reference';
+import type { TableRow } from './fragrantica-table';
+import { linkKey, type Link, type LinkSource, type LinkTarget } from './link';
+import { isCompany, NON_FRAGRANCE_NAME, type SourceRow } from './parfumo';
+
+const houseKey = (h: string) => fold(canonicalHouse(h));
+
+/**
+ * Parfumo `pop` is a rating count; Fragrantica `votes` is too, on a bigger site. The scale is the
+ * median ratio over linked pairs where both counts are real, so a Fragrantica-only row ranks
+ * like a Parfumo row people vote on as often.
+ */
+export function popScale(rows: SourceRow[], links: Link[], votesById: Map<number, number>): number {
+  const ratios: number[] = [];
+  rows.forEach((r, i) => {
+    const v = links[i].fid ? votesById.get(links[i].fid!) : undefined;
+    if (r.ratings && r.ratings >= 5 && v && v >= 20) ratios.push(r.ratings / v);
+  });
+  if (!ratios.length) return 0;
+  ratios.sort((a, b) => a - b);
+  return Math.round(ratios[Math.floor(ratios.length / 2)] * 1000) / 1000;
+}
+
+export interface OnlyStats {
+  candidates: number;
+  linkedAlready: number;
+  notFragrance: number;
+  duplicateOfCatalog: number;
+  duplicateOfEach: number;
+  added: number;
+}
+
+/**
+ * Table perfumes no catalog row links to, with >= minVotes votes, as catalog rows. The house is
+ * spelled the catalog's way when exactly one catalog house maps to it.
+ */
+export function fragranticaOnlyRows(
+  table: TableRow[],
+  catalog: SourceRow[],
+  linkedIds: Set<number>,
+  houses: Map<string, string[]>,
+  scale: number,
+  minVotes: number,
+): { rows: SourceRow[]; stats: OnlyStats } {
+  const catalogHouse = new Map<string, Set<string>>();
+  for (const r of catalog) {
+    for (const fk of houses.get(houseKey(r.brand)) ?? []) catalogHouse.set(fk, new Set([...(catalogHouse.get(fk) ?? []), r.brand]));
+  }
+  const taken = new Map<string, Array<SourceRow['concentration']>>();
+  for (const r of catalog) {
+    for (const n of [r.name, ...(r.aliases ?? [])]) {
+      const k = looseKey(n, r.brand);
+      taken.set(k, [...(taken.get(k) ?? []), r.concentration]);
+    }
+  }
+  const stats: OnlyStats = { candidates: 0, linkedAlready: 0, notFragrance: 0, duplicateOfCatalog: 0, duplicateOfEach: 0, added: 0 };
+  const best = new Map<string, { row: SourceRow; votes: number; id: number }>();
+  for (const t of table) {
+    if (t.votes < minVotes) continue;
+    stats.candidates++;
+    if (linkedIds.has(t.id)) { stats.linkedAlready++; continue; }
+    if (NON_FRAGRANCE_NAME.test(t.name)) { stats.notFragrance++; continue; }
+    const { name, concentration } = splitConcentration(t.name);
+    const owners = catalogHouse.get(houseKey(t.brand));
+    const brand = owners?.size === 1 ? [...owners][0] : canonicalHouse(t.brand);
+    const concs = taken.get(looseKey(name, brand));
+    if (concs?.some((c) => !c || !concentration || c === concentration)) { stats.duplicateOfCatalog++; continue; }
+    const pos = (p: number) => t.notes.filter(([, , q]) => q === p).map(([n]) => normalizeNote(n));
+    const row: SourceRow = {
+      name,
+      brand,
+      year: t.year || null,
+      concentration,
+      ratings: Math.max(1, Math.round(t.votes * scale)),
+      accords: toParfumoAccords(t.accords.map(([a]) => a)),
+      top: pos(0),
+      heart: pos(1),
+      base: pos(2),
+      flat: pos(3),
+      perfumers: t.perfumers.filter((p) => !isCompany(p)),
+      url: `https://www.fragrantica.com/perfume/${t.slug}-${t.id}.html`,
+      fid: t.id,
+      source: 'fragrantica',
+    };
+    // Fragrantica has duplicate pages: one row per name, house, concentration and year.
+    const k = [looseKey(name, brand), concentration, row.year].join('|');
+    const cur = best.get(k);
+    if (cur) stats.duplicateOfEach++;
+    if (!cur || t.votes > cur.votes || (t.votes === cur.votes && t.id < cur.id)) best.set(k, { row, votes: t.votes, id: t.id });
+  }
+  const rows = [...best.values()].sort((a, b) => a.id - b.id).map((b) => b.row);
+  stats.added = rows.length;
+  return { rows, stats };
+}
+
+// ---- review documents ------------------------------------------------------------------------
+
+export function accordMappingMarkdown(table: TableRow[]): string {
+  const counts = new Map<string, number>();
+  for (const t of table) for (const [a] of t.accords) counts.set(a, (counts.get(a) ?? 0) + 1);
+  const all = [...new Set([...counts.keys(), ...Object.keys(ACCORD_MAP)])].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || (a < b ? -1 : 1));
+  const lines = [
+    '# Fragrantica → catalog accord mapping',
+    '',
+    'Generated by `scripts/build-catalog.ts` from `src/lib/accord-map.ts`. **Review this table**: edit',
+    '`ACCORD_MAP` and rebuild to change it.',
+    '',
+    'Why: a bottle stores accords in the catalog\'s Parfumo vocabulary (21 accords), which the room\'s',
+    'Overlap and taste maths compare. Bottles added from a Fragrantica-only perfume therefore store',
+    'mapped accords: strongest first, duplicates merged, at most 5 (Parfumo lists at most 5). Accords',
+    'mapped to "—" are dropped. The original Fragrantica accords and strengths stay in the perfume',
+    'table, where search, taste weighting and similarity use them.',
+    '',
+    '| Fragrantica accord | Perfumes in table | Stored as |',
+    '|---|---|---|',
+    ...all.map((a) => {
+      const m = ACCORD_MAP[a];
+      return `| ${a} | ${counts.get(a) ?? 0} | ${m === undefined ? '— (unknown, dropped)' : m ?? '—'} |`;
+    }),
+    '',
+    'Judgement calls worth a look: **musky** (18k perfumes, dropped: Parfumo has no musk accord),',
+    '**aromatic** and **herbal** → green, **lavender** → fougère, **amber** → oriental, **vanilla** →',
+    'gourmand, **mossy** → chypre, **tobacco** → smoky, **oud** → woody, boozy accords dropped.',
+    '',
+  ];
+  return lines.join('\n');
+}
+
+export function linkReviewMarkdown(args: {
+  entries: Array<LinkSource & { pop: number }>;
+  links: Link[];
+  targets: Map<number, LinkTarget>;
+  stats: Record<string, number>;
+  top: number;
+}): string {
+  const { entries, links, targets, stats, top } = args;
+  const order = entries.map((_, i) => i).sort((a, b) => entries[b].pop - entries[a].pop || a - b);
+  const topSet = new Set(order.slice(0, top));
+  const t = (id: number) => {
+    const x = targets.get(id);
+    return x ? `${x.name} · ${x.brand} · ${x.year ?? '?'} · ${x.votes} votes (#${id})` : `#${id}`;
+  };
+  const row = (i: number) => {
+    const e = entries[i];
+    return `| \`${linkKey(e).replace(/\|/g, '\\|')}\` | ${e.pop} | ${links[i].why} | ${links[i].candidates.map(t).join('<br>') || (links[i].fid ? t(links[i].fid!) : '')} |`;
+  };
+  const section = (title: string, note: string, idx: number[]) => [
+    `## ${title} (${idx.length})`, '', note, '', '| Catalog key | pop | Why | Fragrantica |', '|---|---|---|---|', ...idx.map(row), '',
+  ];
+  const inTop = (pred: (l: Link, i: number) => boolean) => order.filter((i) => topSet.has(i) && pred(links[i], i));
+  const gap = (i: number) => {
+    const l = links[i];
+    const y = l.fid ? targets.get(l.fid)?.year : null;
+    return !!(entries[i].year && y && Math.abs(entries[i].year! - y) > 2);
+  };
+  return [
+    '# Catalog → Fragrantica links: review list',
+    '',
+    'Generated by `scripts/build-catalog.ts`. To fix a link, add the catalog key to',
+    '`scripts/data/fragrantica-overrides.json` (`"key": <Fragrantica id>`, or `null` to block a link) and',
+    'rebuild. House aliases are reviewed in `HOUSE_LINKS` in `scripts/lib/link.ts`.',
+    '',
+    '| Stage | Entries |', '|---|---|',
+    ...Object.entries(stats).map(([k, v]) => `| ${k} | ${v} |`),
+    '',
+    ...section(`Fuzzy matches held back, top ${top}`, 'Not linked: the years are unknown or disagree. Add the good ones as overrides.',
+      inTop((l) => l.stage === 'held')),
+    ...section(`Ambiguous, top ${top}`, 'Several Fragrantica pages fit equally well. Pick one as an override.',
+      inTop((l) => l.stage === 'ambiguous')),
+    ...section(`Linked, but years differ by more than 2, top ${top}`, 'Usually a data disagreement; sometimes a different edition.',
+      inTop((l, i) => !!l.fid && gap(i))),
+    ...section(`Fuzzy links shipped, top ${top}`, 'Years agree within one. Spot-check.', inTop((l) => l.stage === 'fuzzy')),
+  ].join('\n');
+}

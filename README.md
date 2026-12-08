@@ -235,14 +235,20 @@ Use `--until <time>` to stop at a time, for example so a deliberate deletion aft
 
 ## Reference catalog
 
-Autocomplete comes from a static file, `public/catalog/catalog-<hash>.json` (about 42,000 fragrances, 3.2 MB raw, 0.9 MB gzipped). It's fetched only on the Add and edit screens and is never in the JS bundle. If it fails to load, every field still works as plain text.
+Autocomplete comes from a static file, `public/catalog/catalog-<hash>.json` (about 53,800 fragrances: 42,400 from Parfumo plus 11,400 that only Fragrantica has; 4.7 MB raw, 1.35 MB gzipped). It's fetched only on the Add and edit screens and is never in the JS bundle. If it fails to load, every field still works as plain text.
 
-To rebuild it, download the CSV (kept out of git) and run `npm run build-catalog -- /path/to/parfumo.csv`. The filename changes with the content, so it can be cached forever.
+Next to it is the Fragrantica perfume table, in two shards: `table-core-<hash>.json` (2.3 MB gzipped: names, slugs, ratings, votes, seasons, gender votes, "reminds me of" links) and `table-composition-<hash>.json` (1.65 MB gzipped: weighted notes, accords, perfumers). It holds every Fragrantica perfume with at least 20 votes and voted notes (about 56,000). The format is in `src/lib/fragrantica-format.ts`; `src/lib/profiles.ts` loads it. The file names are in `src/lib/catalog-manifest.ts` and `src/lib/profiles-manifest.ts`, both generated.
+
+To rebuild, download both CSVs (kept out of git) and run `npm run build-catalog -- /path/to/parfumo.csv /path/to/fragrantica/perfumes.csv /path/to/fragrantica/perfumes.jsonl`. Same inputs, same bytes. Filenames change with the content, so they can be cached forever.
+
+- **Linking:** each Parfumo entry gets its Fragrantica id (`fid`) when the match is safe: exact name, then normalised names (line prefixes, word order, house words), then fuzzy matches, which ship only when both years agree within a year. About 70% of entries are linked, 92% of the 1,000 most popular. Matching is in `scripts/lib/link.ts`, house aliases are the reviewed `HOUSE_LINKS` there. Held, ambiguous and shipped fuzzy links are listed in `docs/fragrantica-links.md`; fix any of them in `scripts/data/fragrantica-overrides.json`.
+- **Accords:** bottles store accords in the Parfumo vocabulary, so Fragrantica accords are mapped (`src/lib/accord-map.ts`, reviewed in `docs/accord-mapping.md`); some, like musky and boozy, have no counterpart and are dropped. The table keeps Fragrantica's own accords and note names.
 
 - **What's in it:** every fragrance row with at least a rating, accord, note or perfumer. After shaves, hair and body products, solids and the like are excluded. Bare name-only rows are dropped because they can't fill anything in. Rating count isn't a threshold, because the source has no count for many of the most famous bottles (Aventus, Sauvage).
 - **Limits:** it stops at 2024, and 961 of its 1,452 brands are cut off at exactly 20 rows, so a house being present doesn't mean its bottles are (Lattafa stops before Khamrah). Some houses are missing altogether, and many bottles have accords but no pyramid. Suggestions therefore also draw on what's in the room, and free text always works.
 - **Attribution:** data from [Parfumo](https://www.parfumo.com/), scraped and published on [Kaggle](https://www.kaggle.com/datasets/olgagmiufana1/parfumo-fragrance-dataset) by Olga G., curated by Nicolas Foss for [TidyTuesday 2024-12-10](https://github.com/rfordatascience/tidytuesday/tree/main/data/2024/2024-12-10). The add form credits Parfumo and TidyTuesday.
 - **Licence:** the TidyTuesday repository is CC0 1.0, but its page for this dataset states no licence for the data itself, and CC0 can only waive rights the repository's authors hold. It doesn't grant anything over Parfumo's content. Check Parfumo's terms and the Kaggle dataset's licence before relying on this data for anything beyond a private friend group.
+- **Fragrantica data:** from the [Fragrantica Perfumes Kaggle dataset](https://www.kaggle.com/datasets/ledecanteur/fragrantica-perfumes), CC BY-NC-SA 4.0. The table files and the Fragrantica parts of the catalog fall under it (see `public/catalog/LICENSE.md`), unlike the MIT app code: non-commercial use only, with attribution, and derived data under the same licence.
 
 ## Note index
 
@@ -272,7 +278,7 @@ scripts/verify-rls.ts             live RLS check
 scripts/backup.ts                 read-only full JSON backup of all tables + audit_log (logic in scripts/lib/backup.ts)
 scripts/backup.launchd.plist.example  weekly backup on this Mac (see Scheduled backups)
 scripts/restore.ts                insert-only restore of one room from audit_log or a backup (logic in scripts/lib/restore.ts)
-scripts/build-catalog.ts          Parfumo CSV -> public/catalog/
+scripts/build-catalog.ts          Parfumo + Fragrantica CSVs -> public/catalog/ + docs/fragrantica-links.md, docs/accord-mapping.md (logic in scripts/lib/)
 scripts/build-notes.ts            Fragrantica CSV -> public/notes/ + docs/notes-families.md (logic in scripts/lib/fragrantica.ts)
 scripts/backfill-details.ts       plan, then apply, fragrance details (logic in scripts/lib/)
 src/lib/overlap.ts                pure scoring math (+ overlap.test.ts)
